@@ -18,7 +18,7 @@ import (
 
 type KGWConfig struct {
 	CorsAllowOrigins   *string
-	Domain             *string
+	Domain             *string // host clients dial, with no scheme: the compose file adds https://
 	ChainId            *string
 	Nodes              []tn.TNInstance
 	XffTrustProxyCount *string

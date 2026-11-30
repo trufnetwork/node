@@ -26,7 +26,7 @@ We have extracted three reusable L3 constructs under [deployments/infra/lib/cons
     ```
 
 - **KwilCluster**: provisions a Kwil Gateway and an Indexer.
-  - Props: `Vpc`, `HostedDomain`, `Cert` (currently passed but not used for fronting), `CorsOrigins`, `Secrets` (where the session secret is in SSM), `ChainId`, `Validators`, `InitElements`, `KGWDirAsset`, `KGWBinaryAsset`, `IndexerDirAsset`
+  - Props: `Vpc`, `HostedDomain`, `Cert` (currently passed but not used for fronting), `CorsOrigins`, `Secrets` (where the session secret is in SSM), `ChainId`, `Validators`, `InitElements`, `KGWDirAsset`, `KGWBinaryAsset`, `IndexerDirAsset`, `GatewayDomain` (the public host clients sign in at, the gateway entry of `config/alternative-domains.yaml` for the stack's `stackSuffix`; default `gateway.<hosted domain>`)
   - Outputs: `Gateway kwil_gateway.KGWInstance`, `Indexer kwil_indexer.IndexerInstance`
   - Import:
     ```go

@@ -153,6 +153,7 @@ func TnFromConfigStack(
 		Assets:               kwilAssets,
 		SelectedFrontingKind: selectedKind,
 		Secrets:              secretsStore,
+		GatewayDomain:        altDomainManager.TargetFQDN(altmgr.TargetGateway),
 	})
 
 	// --- Fronting Setup ---

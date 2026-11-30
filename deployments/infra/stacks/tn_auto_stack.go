@@ -161,6 +161,7 @@ func TnAutoStack(scope constructs.Construct, id string, props *TnAutoStackProps)
 		Assets:               kwilAssets,
 		SelectedFrontingKind: selectedKind,
 		Secrets:              secretsStore,
+		GatewayDomain:        altDomainManager.TargetFQDN(altmgr.TargetGateway),
 	})
 
 	// --- Create EC2 Instance for Kwil Gateway ---
