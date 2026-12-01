@@ -33,6 +33,10 @@ type KwilClusterProps struct {
 	SelectedFrontingKind fronting.Kind
 	// Secrets locates the gateway session secret in SSM Parameter Store.
 	Secrets secrets.Store
+	// GatewayDomain is the public host clients dial to reach the gateway, such
+	// as gateway.mainnet.truf.network. The gateway signs clients in for this
+	// host. Default: gateway.<HostedDomain>.
+	GatewayDomain *string
 }
 
 // KwilCluster is a reusable construct for Gateway and Indexer without CloudFront
@@ -52,6 +56,11 @@ func NewKwilCluster(scope constructs.Construct, id string, props *KwilClusterPro
 	selectedFrontingImpl := fronting.New(props.SelectedFrontingKind)
 	ingressRules := selectedFrontingImpl.IngressRules()
 
+	gatewayDomain := props.GatewayDomain
+	if gatewayDomain == nil || *gatewayDomain == "" {
+		gatewayDomain = jsii.String("gateway." + *props.HostedDomain.DomainName)
+	}
+
 	// create Gateway instance
 	gw := kwil_gateway.NewKGWInstance(clusterConstruct, kwil_gateway.NewKGWInstanceInput{
 		HostedDomain:   props.HostedDomain,
@@ -59,7 +68,7 @@ func NewKwilCluster(scope constructs.Construct, id string, props *KwilClusterPro
 		KGWDirAsset:    props.Assets.Gateway.DirAsset,
 		KGWBinaryAsset: props.Assets.Gateway.Binary,
 		Config: kwil_gateway.KGWConfig{
-			Domain:           props.HostedDomain.DomainName,
+			Domain:           gatewayDomain,
 			CorsAllowOrigins: props.CorsOrigins,
 			ChainId:          props.ChainId,
 			Nodes:            props.Validators,

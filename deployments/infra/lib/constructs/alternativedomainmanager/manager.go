@@ -639,3 +639,24 @@ func (m *AlternativeDomainManager) GetAlternativeHostedZoneDomain() string {
 	}
 	return ""
 }
+
+// TargetFQDN returns the alternative FQDN that this stack's configuration maps
+// to the target ID, such as gateway.mainnet.truf.network for TargetGateway on
+// the prod stack. It returns nil when none is configured, and the first in
+// sorted order when there are several.
+func (m *AlternativeDomainManager) TargetFQDN(id string) *string {
+	if m.stackConfig == nil {
+		return nil
+	}
+	var fqdns []string
+	for fqdn, mapping := range m.stackConfig.Alternatives {
+		if mapping.TargetComponentId == id {
+			fqdns = append(fqdns, fqdn)
+		}
+	}
+	if len(fqdns) == 0 {
+		return nil
+	}
+	sort.Strings(fqdns)
+	return jsii.String(fqdns[0])
+}

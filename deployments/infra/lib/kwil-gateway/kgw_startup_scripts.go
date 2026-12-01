@@ -44,7 +44,7 @@ func AddKwilGatewayStartupScriptsToInstance(options AddKwilGatewayStartupScripts
 		CorsAllowOrigins:   config.CorsAllowOrigins,
 		Backends:           awscdk.Fn_Join(jsii.String(","), &nodeAddresses), // nodeAddresses now contains http://host:port
 		ChainId:            config.ChainId,
-		Domain:             jsii.String("gateway." + *config.Domain),
+		Domain:             config.Domain,
 		XffTrustProxyCount: config.XffTrustProxyCount,
 		CookieSameSite:     config.CookieSameSite,
 	}
