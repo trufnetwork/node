@@ -5,9 +5,11 @@ import glob
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -200,6 +202,18 @@ class ApiConfigTest(unittest.TestCase):
         self.assertIn("curl -fsS -m 1 ", self.calls())
         self.assertIn("does not answer capabilities for mainnet, testnet", err)
         self.assertIn("docker restart indexer-api", err)
+
+    def test_two_slow_probes_share_one_deadline(self):
+        self.stub("curl", "exec sleep 30")
+        self.edit_template(1, ["chain"])
+        start = time.time()
+        with mock.patch.object(api_config, "PROBE_SECONDS", 3), mock.patch.object(api_config, "PROBE_GRACE", 0):
+            code, out, err = self.host("apply")
+        self.assertEqual(2, code)
+        self.assertLess(time.time() - start, 5.5)
+        limit = {n: int(re.search(r"^curl -fsS -m (\d+) .*/%s/v1/" % n, self.calls(), re.M).group(1))
+                 for n in ("mainnet", "testnet")}
+        self.assertLess(limit["testnet"], limit["mainnet"], limit)
 
     def test_apply_recreates_on_a_compose_change_and_removes_a_new_file_on_restore(self):
         self.stub("curl", "exit 7")

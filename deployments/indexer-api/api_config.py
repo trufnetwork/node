@@ -261,8 +261,9 @@ def restart(target, compose_changed, networks):
     deadline = time.time() + PROBE_SECONDS
     pending = list(networks)
     while True:
-        left = max(1, int(deadline - time.time()))
-        pending = [n for n in pending if not probe(n, left)]
+        # Each probe gets what is left of the deadline (at least a second, so
+        # every network is tried once), not what was left when the pass began.
+        pending = [n for n in pending if not probe(n, max(1, int(deadline - time.time())))]
         if not pending or time.time() >= deadline:
             break
         time.sleep(2)
