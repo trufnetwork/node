@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 #
-# Stores the node keys and the gateway session secret of one stack as SSM
-# SecureString parameters, under the names the CDK app reads (lib/secrets):
+# Stores the node keys, the gateway session secret and the indexer API's
+# secrets of one stack as SSM SecureString parameters, under the names the
+# CDK app (lib/secrets) and deployments/indexer-api/api_config.py read:
 #
 #   <prefix>/node/<i>/nodekey      nodekey.json of node i (0-based, node-1 is 0)
 #   <prefix>/kgw/session_secret    gateway session secret
+#   <prefix>/indexer-api/<name>    the value of {{ssm:<name>}} in the indexer
+#                                  API's config files
 #
 # <prefix> defaults to /tsn/<stage>, or /tsn/<stage>/<dev prefix> when the
 # stack has a devPrefix, the same default as the CDK app.
@@ -30,6 +33,10 @@ Commands:
                                  #secp256k1 or #ed25519 suffix. Prints the node ID.
   put-session-secret <file|->    Store the gateway session secret as
                                  <prefix>/kgw/session_secret.
+  put-api-secret <name> <file|-> Store one secret of the indexer API's config
+                                 as <prefix>/indexer-api/<name>, the value of
+                                 {{ssm:<name>}} in deployments/indexer-api, such
+                                 as mainnet/indexer_database.
 
 Give '-' as the file to read the value from stdin. One trailing newline is dropped.
 
@@ -58,6 +65,7 @@ Examples:
   scripts/ssm-secrets.sh --stage dev --dev-prefix alice gen-node-keys 2
   scripts/ssm-secrets.sh --stage prod put-node-key 0 ./node-1/nodekey.json
   openssl rand -hex 32 | scripts/ssm-secrets.sh --stage prod put-session-secret -
+  scripts/ssm-secrets.sh --stage prod put-api-secret mainnet/indexer_database ./dsn.txt
 EOF
 }
 
@@ -137,6 +145,9 @@ fi
 
 node_key_parameter() { printf '%s/node/%d/nodekey' "$PREFIX" "$1"; }
 session_secret_parameter() { printf '%s/kgw/session_secret' "$PREFIX"; }
+api_secret_parameter() { printf '%s/indexer-api/%s' "$PREFIX" "$1"; }
+# Same rule as the placeholder names in deployments/indexer-api.
+API_SECRET_NAME_RE='^[a-z0-9_-]+(/[A-Za-z0-9_.-]+)*$'
 
 # --- Helpers -----------------------------------------------------------------
 
@@ -339,10 +350,32 @@ cmd_put_session_secret() {
   echo "Stored $name" >&2
 }
 
+cmd_put_api_secret() {
+  [ "$#" -eq 2 ] || die "usage: put-api-secret <name> <file|->"
+  local secret="$1" src="$2" name raw="$WORKDIR/api-secret"
+  [[ "$secret" =~ $API_SECRET_NAME_RE ]] || die "<name> must look like mainnet/indexer_database"
+  name="$(api_secret_parameter "$secret")"
+  require_tools jq
+  read_input "$src" "$raw"
+  jq -Rse 'rtrimstr("\n") | length > 0 and (test("[\r\n]") | not)' "$raw" >/dev/null 2>&1 ||
+    die "the value must be one non-empty line"
+
+  if [ "$DRY_RUN" = true ]; then
+    dry_run_print "$name"
+    return 0
+  fi
+
+  require_tools aws
+  stop_if_any_exists "$name"
+  put_secure "$name" "$raw" "TN indexer API $secret"
+  echo "Stored $name" >&2
+}
+
 case "$COMMAND" in
   gen-node-keys) cmd_gen_node_keys "$@" ;;
   put-node-key) cmd_put_node_key "$@" ;;
   put-session-secret) cmd_put_session_secret "$@" ;;
+  put-api-secret) cmd_put_api_secret "$@" ;;
   help) usage ;;
   *) die "unknown command $COMMAND (see --help)" ;;
 esac
