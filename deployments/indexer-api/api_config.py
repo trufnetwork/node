@@ -34,7 +34,6 @@ import glob
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,6 +45,8 @@ TARGET = "/home/ec2-user/indexer"
 CONTAINER = "indexer-api"
 PORT = 8090
 PROBE_SECONDS = 60
+# Extra seconds a probe's docker exec gets beyond curl's own limit.
+PROBE_GRACE = 5
 
 
 class Fail(Exception):
@@ -207,12 +208,17 @@ def report(changes):
 
 
 def write(path, data, mode, stamp):
+    """Writes data to path with mode, keeping the old file as a backup with
+    the same mode, whatever the old file's own mode was."""
+    backup = None
     if os.path.exists(path):
         backup = "%s.backup_%s" % (path, stamp)
-        shutil.copy2(path, backup)
+        with open(path, "rb") as f:
+            old = f.read()
+        with os.fdopen(os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "wb") as f:
+            os.fchmod(f.fileno(), mode)
+            f.write(old)
         print("backed up %s" % backup)
-    else:
-        backup = None
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -227,11 +233,17 @@ def write(path, data, mode, stamp):
     return backup
 
 
-def probe(network):
-    return subprocess.run(
-        ["docker", "exec", CONTAINER, "curl", "-fsS", "-o", "/dev/null",
-         "http://localhost:%d/%s/v1/capabilities" % (PORT, network)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+def probe(network, seconds):
+    """True when the network answers capabilities within seconds; a probe
+    that hangs counts as a failure."""
+    try:
+        return subprocess.run(
+            ["docker", "exec", CONTAINER, "curl", "-fsS", "-m", str(seconds), "-o", "/dev/null",
+             "http://localhost:%d/%s/v1/capabilities" % (PORT, network)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=seconds + PROBE_GRACE).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 def restart_command(target, compose_changed):
@@ -249,7 +261,8 @@ def restart(target, compose_changed, networks):
     deadline = time.time() + PROBE_SECONDS
     pending = list(networks)
     while True:
-        pending = [n for n in pending if not probe(n)]
+        left = max(1, int(deadline - time.time()))
+        pending = [n for n in pending if not probe(n, left)]
         if not pending or time.time() >= deadline:
             break
         time.sleep(2)

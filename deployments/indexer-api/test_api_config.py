@@ -177,6 +177,30 @@ class ApiConfigTest(unittest.TestCase):
         self.assertIn("docker restart indexer-api", err)
         self.assertIn("does not answer capabilities for mainnet, testnet", err)
 
+    def test_apply_backs_up_a_secret_file_0600_whatever_its_old_mode(self):
+        live = os.path.join(self.target, "api", "credentials.json")
+        os.chmod(live, 0o644)
+        cred = os.path.join(self.src, "credentials.json")
+        doc = load(cred)
+        doc["mint_rate_limit"] = 61
+        save(cred, doc)
+        code, out, err = self.host("apply")
+        self.assertEqual(0, code, err)
+        backup = glob.glob(live + ".backup_*")[0]
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(backup).st_mode))
+        self.assertEqual(0o600, stat.S_IMODE(os.stat(live).st_mode))
+        self.assertEqual(SECRETS["keys/api-20261029/private_key"], load(backup)["keys"][0]["private_key"])
+
+    def test_a_probe_that_hangs_still_prints_the_restore_commands(self):
+        self.stub("curl", "exec sleep 30")
+        self.edit_template(1, ["chain"])
+        with mock.patch.object(api_config, "PROBE_SECONDS", 0), mock.patch.object(api_config, "PROBE_GRACE", 0):
+            code, out, err = self.host("apply")
+        self.assertEqual(2, code)
+        self.assertIn("curl -fsS -m 1 ", self.calls())
+        self.assertIn("does not answer capabilities for mainnet, testnet", err)
+        self.assertIn("docker restart indexer-api", err)
+
     def test_apply_recreates_on_a_compose_change_and_removes_a_new_file_on_restore(self):
         self.stub("curl", "exit 7")
         with open(os.path.join(self.src, "api-compose.yaml"), "a") as f:
