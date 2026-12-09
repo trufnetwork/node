@@ -231,6 +231,65 @@ the parameters, `ssm:DescribeParameters`, and `kms:Encrypt` on a customer manage
 A node reads its key only at first boot, so a running node keeps the key it started with. A new session secret
 takes effect when the gateway service restarts (`sudo systemctl restart kgw`).
 
+## Indexer v1 API Config
+
+The indexer host runs the v1 API (`kwil-indexer serve`, compose project `indexer-api`) from the files in
+`deployments/indexer-api/`: `api-compose.yaml`, `networks.json` (which namespaces each network offers) and
+`credentials.json` (what each tier's credential allows). A price file joins them when pricing starts. A string
+`{{ssm:<name>}}` in the JSON files is a secret, kept in the SSM SecureString `<prefix>/indexer-api/<name>`:
+
+| Parameter | Value |
+|-----------|-------|
+| `<prefix>/indexer-api/mainnet/indexer_database` | mainnet indexer database URL |
+| `<prefix>/indexer-api/testnet/indexer_database` | testnet indexer database URL |
+| `<prefix>/indexer-api/keys/<kid>/private_key` | base64 Ed25519 private key of the signing key `<kid>` |
+
+The host has no SSM access. On your machine, `api_config.py secrets` reads every parameter under
+`<prefix>/indexer-api/` with your AWS credentials and writes them to stdout as one JSON object, which you pipe over
+`ssh` into `check` or `apply` on the host. It refuses to print to a terminal and takes `--profile` like the AWS CLI.
+The caller needs `ssm:GetParametersByPath` on that path, and `kms:Decrypt` on a customer managed key. On the host the
+values reach the disk only in the rendered files and in the `<file>.backup_<UTC time>` copies that `apply` keeps, all
+root `0600`.
+
+The commands below run from this directory. First copy `deployments/indexer-api/` of the merged commit to a new
+directory `<dir>` on the host (`scp -r ../indexer-api ec2-user@<indexer host>:<dir>`).
+
+Store a value with `put-api-secret`, from a file or stdin. Like the other commands, it keeps the value in a `0600`
+temporary file on your machine until the AWS CLI has sent it. To copy the values the host already runs, pipe them
+from the host with `extract`. Over `ssh` the host sees no terminal, so `extract` prints the value wherever its
+output goes. Keep the pipe in place, and to try it, add `--dry-run` to the `ssm-secrets.sh` options.
+
+```bash
+for s in mainnet/indexer_database testnet/indexer_database keys/api-20261029/private_key; do
+  ssh ec2-user@<indexer host> "sudo python3 <dir>/api_config.py extract $s" |
+    scripts/ssm-secrets.sh --stage prod --region us-east-2 put-api-secret "$s" -
+done
+```
+
+To deploy a change:
+
+```bash
+python3 ../indexer-api/api_config.py secrets --prefix /tsn/prod --region us-east-2 |
+  ssh ec2-user@<indexer host> "sudo python3 <dir>/api_config.py check --secrets -"   # "equal" or the JSON paths that differ
+python3 ../indexer-api/api_config.py secrets --prefix /tsn/prod --region us-east-2 |
+  ssh ec2-user@<indexer host> "sudo python3 <dir>/api_config.py apply --secrets -"
+```
+
+`check` prints no value. It exits 0 when every file is equal, 1 when one differs and 2 on an error. `apply` writes
+nothing when every file is equal. Otherwise it writes the JSON files that differ root `0600` in
+`/home/ec2-user/indexer/api` (and `api-compose.yaml` `0644` next to `api/`), keeps each old one as
+`<file>.backup_<UTC time>`, restarts `indexer-api` (`docker compose up -d --force-recreate` when `api-compose.yaml`
+changed) and waits up to 60 seconds for every network to answer `/{network}/v1/capabilities`. If one does not, it
+prints the commands that put the old files back and exits 2. To roll back later, run `apply` from the previous
+commit's files.
+
+`serve` refuses to start, for every network, when a file does not load or a network's gateway or database does not
+answer, so run `check` first and change one thing at a time. A new key in a file is refused by a binary older than
+that key. Rotating the signing key: store the new key under `keys/<new kid>/private_key`, add the new key to
+`credentials.json` with its private key placeholder, keep the old key with `public_key` only, set `signer_kid` to
+the new kid, then deploy. Once the new key serves, delete the `credentials.json.backup_*` files on the host, which
+still hold the old private key.
+
 ## AWS Profile
 
 Use the `--profile` option to specify your AWS profile.

@@ -1,0 +1,18 @@
+{
+  "networks": [
+    {
+      "id": "mainnet",
+      "tn_chain_id": "tn-v2.1",
+      "gateway": "https://gateway.mainnet.truf.network",
+      "indexer_database": "{{ssm:mainnet/indexer_database}}",
+      "namespaces": ["chain", "markets", "bridge"]
+    },
+    {
+      "id": "testnet",
+      "tn_chain_id": "testnet-v1",
+      "gateway": "http://ec2-3-141-77-16.us-east-2.compute.amazonaws.com:8484",
+      "indexer_database": "{{ssm:testnet/indexer_database}}",
+      "namespaces": ["chain", "markets", "bridge"]
+    }
+  ]
+}

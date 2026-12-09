@@ -1,0 +1,41 @@
+# The consolidated v1 API (kwil-indexer serve). It reads the mainnet and testnet
+# indexer databases, publishes no host port, and is reached through Caddy on
+# tn-network as indexer-api:8090. Started 29-Oct-2026 for trufnetwork/indexer#180.
+name: indexer-api
+services:
+  indexer-api:
+    image: indexer-indexer
+    container_name: indexer-api
+    hostname: indexer-api
+    restart: unless-stopped
+    entrypoint: ["/app/kwil-indexer"]
+    command: ["serve", "--listen-address", ":8090", "--networks", "/app/api/networks.json", "--credentials", "/app/api/credentials.json"]
+    volumes:
+      - type: bind
+        source: ./kwil-indexer-api
+        target: /app/kwil-indexer
+        read_only: true
+      - type: bind
+        source: ./api
+        target: /app/api
+        read_only: true
+    networks:
+      - tn-network
+      - testnet-network
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8090/mainnet/v1/capabilities"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "2"
+        tag: "{{.Name}}"
+networks:
+  tn-network:
+    external: true
+  testnet-network:
+    external: true
