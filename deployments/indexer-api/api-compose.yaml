@@ -1,6 +1,9 @@
 # The consolidated v1 API (kwil-indexer serve). It reads the mainnet and testnet
 # indexer databases, publishes no host port, and is reached through Caddy on
 # tn-network as indexer-api:8090. Started 29-Oct-2026 for trufnetwork/indexer#180.
+# GET /metrics answers on indexer-api:9090 for containers on the same Docker
+# networks only. Its series name credential subjects and payer wallets, so the
+# port is never published or routed through Caddy (indexer docs/metrics.md).
 name: indexer-api
 services:
   indexer-api:
@@ -9,7 +12,7 @@ services:
     hostname: indexer-api
     restart: unless-stopped
     entrypoint: ["/app/kwil-indexer"]
-    command: ["serve", "--listen-address", ":8090", "--networks", "/app/api/networks.json", "--credentials", "/app/api/credentials.json"]
+    command: ["serve", "--listen-address", ":8090", "--networks", "/app/api/networks.json", "--credentials", "/app/api/credentials.json", "--metrics-address", ":9090"]
     volumes:
       - type: bind
         source: ./kwil-indexer-api
