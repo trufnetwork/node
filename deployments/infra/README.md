@@ -241,7 +241,11 @@ The indexer host runs the v1 API (`kwil-indexer serve`, compose project `indexer
 | Parameter | Value |
 |-----------|-------|
 | `<prefix>/indexer-api/mainnet/indexer_database` | mainnet indexer database URL |
+| `<prefix>/indexer-api/mainnet/product_database` | mainnet bridge product database URL (role needs `CREATE` on the first `search_path` schema) |
+| `<prefix>/indexer-api/mainnet/l1_rpc` | mainnet L1 JSON-RPC URL that serves `eth_getLogs` back to the bridge start block |
 | `<prefix>/indexer-api/testnet/indexer_database` | testnet indexer database URL |
+| `<prefix>/indexer-api/testnet/product_database` | testnet bridge product database URL (role needs `CREATE` on the first `search_path` schema) |
+| `<prefix>/indexer-api/testnet/l1_rpc` | testnet L1 JSON-RPC URL that serves `eth_getLogs` back to the bridge start block |
 | `<prefix>/indexer-api/keys/<kid>/private_key` | base64 Ed25519 private key of the signing key `<kid>` |
 
 The host has no SSM access. On your machine, `api_config.py secrets` reads every parameter under
