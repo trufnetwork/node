@@ -5,6 +5,13 @@
       "tn_chain_id": "tn-v2.1",
       "gateway": "https://gateway.mainnet.truf.network",
       "indexer_database": "{{ssm:mainnet/indexer_database}}",
+      "product_database": "{{ssm:mainnet/product_database}}",
+      "l1_chain_id": 1,
+      "l1_rpc": "{{ssm:mainnet/l1_rpc}}",
+      "bridge_contracts": [
+        {"alias": "eth_truf", "address": "0x5e4d32d5072a2cf94e4a20cd715e1aa76cd52e43", "start_block": 24877753},
+        {"alias": "eth_usdc", "address": "0x67f087bc88e36721919a4531b83c62c5022ca810", "start_block": 24942021}
+      ],
       "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health"]
     },
     {
@@ -12,6 +19,13 @@
       "tn_chain_id": "testnet-v1",
       "gateway": "http://ec2-3-141-77-16.us-east-2.compute.amazonaws.com:8484",
       "indexer_database": "{{ssm:testnet/indexer_database}}",
+      "product_database": "{{ssm:testnet/product_database}}",
+      "l1_chain_id": 560048,
+      "l1_rpc": "{{ssm:testnet/l1_rpc}}",
+      "bridge_contracts": [
+        {"alias": "hoodi_tt", "address": "0x878d6aaeb6e746033f50b8dc268d54b4631554e7", "start_block": 1836138},
+        {"alias": "hoodi_tt2", "address": "0x80d9b3b6941367917816d36748c88b303f7f1415", "start_block": 2016121}
+      ],
       "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health"]
     }
   ]

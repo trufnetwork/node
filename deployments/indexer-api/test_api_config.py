@@ -19,7 +19,11 @@ SEED = bytes(range(32))
 PUB = bytes(range(32, 64))
 SECRETS = {
     "mainnet/indexer_database": "postgresql://FAKE:FAKE@indexer-postgres:5432/indexer?sslmode=disable",
+    "mainnet/product_database": "postgresql://FAKE:FAKE@indexer-postgres:5432/bridge_product?sslmode=disable",
+    "mainnet/l1_rpc": "https://mainnet-rpc.example/key",
     "testnet/indexer_database": "postgresql://FAKE:FAKE@testnet-indexer-postgres:5432/indexer?sslmode=disable",
+    "testnet/product_database": "postgresql://FAKE:FAKE@testnet-indexer-postgres:5432/bridge_product?sslmode=disable",
+    "testnet/l1_rpc": "https://hoodi-rpc.example/key",
     "keys/api-20261029/private_key": base64.b64encode(SEED + PUB).decode(),
 }
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -251,6 +255,16 @@ class ApiConfigTest(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertEqual("", out)
         self.assertNotIn("aws", self.calls())
+
+    def test_bridge_contracts_have_positive_start_blocks(self):
+        # start_block is read only while a chain's cursor is unseeded; 0 seeds at
+        # the finalized head and silently skips the escrow's history. The Go
+        # loader does not reject 0, so guard it here before apply.
+        rendered = api_config.render(SECRETS.get)["networks.json"]
+        for net in rendered["networks"]:
+            for contract in net.get("bridge_contracts", []):
+                self.assertIn("start_block", contract, contract.get("alias"))
+                self.assertGreater(contract["start_block"], 0, contract.get("alias"))
 
 
 if __name__ == "__main__":
