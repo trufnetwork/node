@@ -656,15 +656,17 @@ CREATE OR REPLACE ACTION emit_auto_digest_notice(
     NOTICE('auto_digest:' || '{"processed_days":' || $processed::TEXT || ',"total_deleted_rows":' || $deleted::TEXT || ',"has_more_to_delete":' || $has_more_text || '}');
 };
 
--- private helper for leader authorization with detailed diagnostics
+-- private helper that lets only the current block leader through. It starts from
+-- refusal, and only a match between the sender and the leader changes that.
 CREATE OR REPLACE ACTION check_leader_authorization() PRIVATE {
-    -- RETURN;
-    -- @signer and @leader are already BYTEA, so we can compare them directly
-    -- For debugging, encode to hex for readable output
-    IF @leader_sender != @signer {
-        $leader_sender_hex := encode(@leader_sender, 'hex');
-        $signer_hex := encode(@signer, 'hex');
-        ERROR('Only the current block leader can execute this operation: leader_sender: ' || $leader_sender_hex::TEXT || ' signer: ' || $signer_hex::TEXT);
+    $is_leader BOOL := false;
+    IF @leader_sender IS NOT NULL {
+        IF @leader_sender = @signer {
+            $is_leader := true;
+        }
+    }
+    IF NOT $is_leader {
+        ERROR('Only the current block leader can execute this operation');
     }
 };
 

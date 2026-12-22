@@ -8,6 +8,7 @@ import (
 
 	"github.com/trufnetwork/kwil-db/common"
 	kwilTesting "github.com/trufnetwork/kwil-db/testing"
+	"github.com/trufnetwork/node/tests/streams/utils/testctx"
 	util "github.com/trufnetwork/sdk-go/core/util"
 )
 
@@ -30,13 +31,12 @@ func GetDeployerOrDefault(platform *kwilTesting.Platform) (util.EthereumAddress,
 
 // NewTxContext builds a standard TxContext for engine calls/queries.
 func NewTxContext(ctx context.Context, platform *kwilTesting.Platform, signer util.EthereumAddress) *common.TxContext {
-	return &common.TxContext{
+	return testctx.AsLeader(&common.TxContext{
 		Ctx:          ctx,
 		BlockContext: &common.BlockContext{Height: 1},
-		Signer:       signer.Bytes(),
 		Caller:       signer.Address(),
 		TxID:         platform.Txid(),
-	}
+	})
 }
 
 // AnalyzeTables performs ANALYZE on the provided table names in the default schema.

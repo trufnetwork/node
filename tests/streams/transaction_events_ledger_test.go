@@ -22,6 +22,7 @@ import (
 	testerc20 "github.com/trufnetwork/node/tests/streams/utils/erc20"
 	"github.com/trufnetwork/node/tests/streams/utils/feefund"
 	"github.com/trufnetwork/node/tests/streams/utils/setup"
+	"github.com/trufnetwork/node/tests/streams/utils/testctx"
 	sdkTypes "github.com/trufnetwork/sdk-go/core/types"
 	"github.com/trufnetwork/sdk-go/core/util"
 )
@@ -1020,14 +1021,12 @@ func seedTxEvent(ctx context.Context, platform *kwilTesting.Platform, txID strin
 }
 
 func callTrimTxEvents(ctx context.Context, platform *kwilTesting.Platform, owner util.EthereumAddress, height, preserveBlocks, deleteCap int64) error {
-	tx := &common.TxContext{
-		Ctx:           ctx,
-		BlockContext:  &common.BlockContext{Height: height},
-		Signer:        owner.Bytes(),
-		Caller:        owner.Address(),
-		TxID:          platform.Txid(),
-		Authenticator: coreauth.EthPersonalSignAuth,
-	}
+	tx := testctx.AsLeader(&common.TxContext{
+		Ctx:          ctx,
+		BlockContext: &common.BlockContext{Height: height},
+		Caller:       owner.Address(),
+		TxID:         platform.Txid(),
+	})
 	engineCtx := &common.EngineContext{TxContext: tx}
 	res, err := platform.Engine.Call(engineCtx, platform.DB, "", "trim_transaction_events",
 		[]any{preserveBlocks, deleteCap}, func(row *common.Row) error { return nil })

@@ -186,17 +186,14 @@ CREATE OR REPLACE ACTION sign_attestation(
     $request_tx_id TEXT,
     $signature BYTEA
 ) PUBLIC {
-    -- Only the current leader may submit signatures on-chain.
-    IF @leader_sender IS NULL OR @signer IS NULL OR @leader_sender != @signer {
-        $leader_hex TEXT := 'unknown';
-        $signer_hex TEXT := 'unknown';
-        IF @leader_sender IS NOT NULL {
-            $leader_hex := encode(@leader_sender, 'hex')::TEXT;
+    $is_leader BOOL := false;
+    IF @leader_sender IS NOT NULL {
+        IF @leader_sender = @signer {
+            $is_leader := true;
         }
-        IF @signer IS NOT NULL {
-            $signer_hex := encode(@signer, 'hex')::TEXT;
-        }
-        ERROR('Only the current block leader may sign attestations. leader=' || $leader_hex || ' signer=' || $signer_hex);
+    }
+    IF NOT $is_leader {
+        ERROR('Only the current block leader may sign attestations');
     }
 
     IF $request_tx_id IS NULL {
@@ -206,7 +203,6 @@ CREATE OR REPLACE ACTION sign_attestation(
         ERROR('Signature is required');
     }
 
-    -- Ensure attestation exists and has not been signed yet.
     $found BOOL := FALSE;
     FOR $row IN
         SELECT signature
@@ -223,7 +219,6 @@ CREATE OR REPLACE ACTION sign_attestation(
         ERROR('Attestation not found: ' || $request_tx_id);
     }
 
-    -- Record signature, validator identity, and the height at which it was signed.
     UPDATE attestations
        SET signature = $signature,
            validator_pubkey = @signer,

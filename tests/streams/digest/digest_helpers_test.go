@@ -15,6 +15,7 @@ import (
 	"github.com/trufnetwork/node/tests/streams/utils/procedure"
 	"github.com/trufnetwork/node/tests/streams/utils/setup"
 	"github.com/trufnetwork/node/tests/streams/utils/table"
+	"github.com/trufnetwork/node/tests/streams/utils/testctx"
 	"github.com/trufnetwork/sdk-go/core/util"
 )
 
@@ -34,13 +35,12 @@ func newCtxKit(ctx context.Context, p *kwilTesting.Platform, override bool) (*ct
 	if err != nil {
 		return nil, errors.Wrap(err, "new ethereum address")
 	}
-	tx := &common.TxContext{
+	tx := testctx.AsLeader(&common.TxContext{
 		Ctx:          ctx,
 		BlockContext: &common.BlockContext{Height: 1, Timestamp: timestamp},
-		Signer:       addr.Bytes(),
 		Caller:       addr.Address(),
 		TxID:         p.Txid(),
-	}
+	})
 	return &ctxKit{
 		addr: addr,
 		tx:   tx,
@@ -146,13 +146,12 @@ func callAutoDigestAtTimestamp(ctx context.Context, p *kwilTesting.Platform, del
 		return nil, errors.Wrap(err, "error creating ethereum address")
 	}
 
-	txContext := &common.TxContext{
+	txContext := testctx.AsLeader(&common.TxContext{
 		Ctx:          ctx,
 		BlockContext: &common.BlockContext{Height: 1, Timestamp: timestamp},
-		Signer:       deployer.Bytes(),
 		Caller:       deployer.Address(),
 		TxID:         p.Txid(),
-	}
+	})
 
 	engineContext := &common.EngineContext{
 		TxContext: txContext,
@@ -348,13 +347,12 @@ func countMarkers(ctx context.Context, p *kwilTesting.Platform, streamRef int, d
 
 // Helper function to test auto_digest with different expected_records_per_stream values
 func testAutoDigestWithExpectedRecords(p *kwilTesting.Platform, deployer *util.EthereumAddress, expectedRecords int, expectedErrorSubstring string) error {
-	txContext := &common.TxContext{
+	txContext := testctx.AsLeader(&common.TxContext{
 		Ctx:          context.Background(),
 		BlockContext: &common.BlockContext{Height: 1},
-		Signer:       deployer.Bytes(),
 		Caller:       deployer.Address(),
 		TxID:         p.Txid(),
-	}
+	})
 
 	engineContext := &common.EngineContext{
 		TxContext: txContext,
