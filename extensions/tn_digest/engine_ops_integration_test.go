@@ -63,11 +63,12 @@ func TestBuildAndBroadcastAutoDigestTx_VerifiesTxBuildSignAndDBEffect(t *testing
 
 					// Execute the auto_digest action (simulate commit) with a valid EngineContext and override authz
 					txCtx := &common.TxContext{
-						Ctx:          ctx,
-						BlockContext: &common.BlockContext{Height: 1},
-						Signer:       signer.CompactID(),
-						Caller:       "node",
-						TxID:         "test-tx",
+						Ctx:           ctx,
+						BlockContext:  &common.BlockContext{Height: 1, Proposer: priv.Public()},
+						Signer:        signer.CompactID(),
+						Authenticator: signer.AuthType(),
+						Caller:        "node",
+						TxID:          "test-tx",
 					}
 					engCtx := &common.EngineContext{TxContext: txCtx, OverrideAuthz: true}
 					_, execErr := platform.Engine.Call(engCtx, platform.DB, "main", "auto_digest", []any{}, func(_ *common.Row) error { return nil })
@@ -147,11 +148,12 @@ func TestBroadcastTrimTransactionEventsTx_VerifiesTxBuildSignAndDBEffect(t *test
 					require.Len(t, ae.Arguments[0], 2, "trim takes preserve_blocks + delete_cap")
 
 					txCtx := &common.TxContext{
-						Ctx:          ctx,
-						BlockContext: &common.BlockContext{Height: trimHeight},
-						Signer:       signer.CompactID(),
-						Caller:       "node",
-						TxID:         "test-tx",
+						Ctx:           ctx,
+						BlockContext:  &common.BlockContext{Height: trimHeight, Proposer: priv.Public()},
+						Signer:        signer.CompactID(),
+						Authenticator: signer.AuthType(),
+						Caller:        "node",
+						TxID:          "test-tx",
 					}
 					engCtx := &common.EngineContext{TxContext: txCtx, OverrideAuthz: true}
 					res, execErr := platform.Engine.Call(engCtx, platform.DB, "main", "trim_transaction_events",

@@ -55,3 +55,14 @@ func NewEngineContext(ctx context.Context, platform *kwilTesting.Platform, addr 
 	txContext := NewTxContextWithAuth(ctx, platform, addr.Bytes(), addr.Address(), coreauth.EthPersonalSignAuth, height)
 	return &common.EngineContext{TxContext: txContext}
 }
+
+// AsLeader makes tx a transaction signed by the leader of its own block, for
+// tests that call leader-only actions. A block without a proposer has no leader,
+// so those actions refuse every sender in it.
+func AsLeader(tx *common.TxContext) *common.TxContext {
+	leader := defaultLeaderPublicKey()
+	tx.BlockContext.Proposer = leader
+	tx.Signer = crypto.EthereumAddressFromPubKey(leader)
+	tx.Authenticator = coreauth.EthPersonalSignAuth
+	return tx
+}
