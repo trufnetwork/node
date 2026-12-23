@@ -257,7 +257,7 @@ func testDistribution1Block2LPs(t *testing.T) func(context.Context, *kwilTesting
 }
 
 // testDistribution3Blocks2LPs tests fee distribution across 3 sampled blocks with 2 LPs
-// Scenario: Shows block-based distribution where reward_per_block = total_fees / 3
+// Scenario: Each LP gets its share of the percentages summed over the 3 blocks
 func testDistribution3Blocks2LPs(t *testing.T) func(context.Context, *kwilTesting.Platform) error {
 	return func(ctx context.Context, platform *kwilTesting.Platform) error {
 		// Reset balance point tracker
@@ -416,8 +416,9 @@ func testDistribution3Blocks2LPs(t *testing.T) func(context.Context, *kwilTestin
 		totalP1Reward := rewards1000[1] + rewards2000[1] + rewards3000[1]
 		totalP2Reward := rewards1000[2] + rewards2000[2] + rewards3000[2]
 
-		// User1 LP: (lpShareTotal * totalP1Reward) / (100 * 3)
-		// User2 LP: (lpShareTotal * totalP2Reward) / (100 * 3)
+		// The 2 LPs' percentages add up to 100 in each block, so to 300 over the 3 blocks
+		// User1 LP: (lpShareTotal * totalP1Reward) / 300
+		// User2 LP: (lpShareTotal * totalP2Reward) / 300
 		expectedLP1 := new(big.Int).Div(
 			new(big.Int).Mul(lpShareTotal, big.NewInt(int64(totalP1Reward*100))),
 			big.NewInt(30000),

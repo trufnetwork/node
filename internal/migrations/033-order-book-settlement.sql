@@ -248,14 +248,25 @@ CREATE OR REPLACE ACTION distribute_fees(
     if $block_count > 0 {
         for $row in SELECT MIN(participant_id) as val FROM ob_rewards WHERE query_id = $query_id { $min_pid := $row.val; }
 
-        -- Calculate remainder
+        -- Each LP gets its share of the summed percentages, rounded down, and
+        -- the LP with the lowest id also gets the remainder, so the payouts add
+        -- up to lp_share. reward_percent has 2 decimals, so x100 is an exact
+        -- integer. Division rounds half up, so the floor is (n - n % d) / d.
+        $pct_total NUMERIC(78, 0) := '0'::NUMERIC(78, 0);
+        for $row in SELECT SUM(reward_percent) as s FROM ob_rewards WHERE query_id = $query_id {
+            $pct_total := ($row.s::NUMERIC(78, 2) * 100::NUMERIC(78, 2))::NUMERIC(78, 0);
+        }
+
         $total_calc NUMERIC(78, 0) := '0'::NUMERIC(78, 0);
-        for $res in
-            SELECT participant_id, SUM(reward_percent) as reward_percent
-            FROM ob_rewards WHERE query_id = $query_id GROUP BY participant_id
-        {
-            $reward_tmp NUMERIC(78, 0) := (($lp_share::NUMERIC(78, 20) * $res.reward_percent::NUMERIC(78, 20)) / (100::NUMERIC(78, 20) * $block_count::NUMERIC(78, 20)))::NUMERIC(78, 0);
-            $total_calc := $total_calc + $reward_tmp;
+        if $pct_total > '0'::NUMERIC(78, 0) {
+            for $res in
+                SELECT participant_id, SUM(reward_percent) as reward_percent
+                FROM ob_rewards WHERE query_id = $query_id GROUP BY participant_id
+            {
+                $num_tmp NUMERIC(78, 0) := $lp_share * ($res.reward_percent::NUMERIC(78, 2) * 100::NUMERIC(78, 2))::NUMERIC(78, 0);
+                $reward_tmp NUMERIC(78, 0) := ($num_tmp - ($num_tmp % $pct_total)) / $pct_total;
+                $total_calc := $total_calc + $reward_tmp;
+            }
         }
         $remainder := $lp_share - $total_calc;
 
@@ -268,7 +279,11 @@ CREATE OR REPLACE ACTION distribute_fees(
             SELECT participant_id, wallet_address, '0x' || encode(wallet_address, 'hex') as wallet_hex, reward_percent
             FROM reward_summary ORDER BY wallet_address
         {
-            $reward_final NUMERIC(78, 0) := (($lp_share::NUMERIC(78, 20) * $res.reward_percent::NUMERIC(78, 20)) / (100::NUMERIC(78, 20) * $block_count::NUMERIC(78, 20)))::NUMERIC(78, 0);
+            $reward_final NUMERIC(78, 0) := '0'::NUMERIC(78, 0);
+            if $pct_total > '0'::NUMERIC(78, 0) {
+                $num_final NUMERIC(78, 0) := $lp_share * ($res.reward_percent::NUMERIC(78, 2) * 100::NUMERIC(78, 2))::NUMERIC(78, 0);
+                $reward_final := ($num_final - ($num_final % $pct_total)) / $pct_total;
+            }
             if $res.participant_id = $min_pid { $reward_final := $reward_final + $remainder; }
 
             if $reward_final > '0'::NUMERIC(78, 0) {
