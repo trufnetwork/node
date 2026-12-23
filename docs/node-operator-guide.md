@@ -482,26 +482,11 @@ kwild admin status
 
 ### Cache Extension (tn_cache)
 
-The `tn_cache` extension provides **node-local caching** for expensive stream queries, making reads on deep composed streams as fast as on simple primitive streams while remaining isolated from network consensus.  Enabling it is optional and **affects only your node**.
+The `tn_cache` extension stores the results of expensive stream queries on your node. It is off by default.
 
-**Quick enable**
+> **Note:** Keep this extension off for now. The next release changes how it works, and this section will then say how to turn it on.
 
-```toml
-[extensions.tn_cache]
-enabled = "true"
-# add stream configs here – see detailed guide for examples
-```
-
-After editing `config.toml`, restart `kwild` for the change to take effect.
-
-**Caveats (when cache is ignored)**
-- `frozen_at` or `base_time` parameters set → falls back to full computation
-- Primitive streams (`*_primitive` actions) are never cached
-- `get_index_change` relies on underlying cache via `get_index`; same rules apply
-
-For complete configuration options (stream lists, schedules, metrics, troubleshooting) see the operator-focused section of the tn_cache documentation:
-
-[extensions/tn_cache/README.md#operations--monitoring](../extensions/tn_cache/README.md#operations--monitoring)
+If you turned it on, remove the whole `[extensions.tn_cache]` section from `config.toml` and restart `kwild`.
 
 ### Vacuum Extension (tn_vacuum)
 
