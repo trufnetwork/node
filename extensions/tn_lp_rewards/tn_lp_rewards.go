@@ -2,69 +2,33 @@ package tn_lp_rewards
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"sync"
-	"sync/atomic"
 
 	"github.com/trufnetwork/kwil-db/common"
 	"github.com/trufnetwork/kwil-db/core/log"
 	"github.com/trufnetwork/kwil-db/extensions/hooks"
 	"github.com/trufnetwork/kwil-db/extensions/precompiles"
+	"github.com/trufnetwork/kwil-db/node/engine"
 	sql "github.com/trufnetwork/kwil-db/node/types/sql"
-	"github.com/trufnetwork/node/extensions/tn_lp_rewards/internal"
 )
 
 const (
 	ExtensionName = "tn_lp_rewards"
 
-	// Default configuration
+	// Values used while lp_rewards_config has no row to read, which is the case
+	// for blocks before migration 042 created it. They are part of how those
+	// blocks were executed, so they stay as they are even though the migration
+	// seeds an interval of 50.
 	DefaultSamplingIntervalBlocks = 10
 	DefaultMaxMarketsPerRun       = 1000
 )
 
-// Extension holds the singleton state for LP rewards sampling
-type Extension struct {
-	mu sync.RWMutex
-
-	logger   log.Logger
-	service  *common.Service
-	engOps   *internal.EngineOperations
-
-	// Configuration (loaded from database)
-	enabled                bool
-	samplingIntervalBlocks int64
-	maxMarketsPerRun       int
-	configReloadInterval   int64 // Reload config every N blocks
-	lastCheckedHeight      int64
-}
-
-var (
-	extensionInstance *Extension
-	extensionMu       sync.RWMutex
-)
-
-// GetExtension returns the singleton extension instance
-func GetExtension() *Extension {
-	extensionMu.RLock()
-	if extensionInstance != nil {
-		defer extensionMu.RUnlock()
-		return extensionInstance
-	}
-	extensionMu.RUnlock()
-
-	extensionMu.Lock()
-	defer extensionMu.Unlock()
-
-	if extensionInstance == nil {
-		extensionInstance = &Extension{
-			logger:                 log.New(log.WithLevel(log.LevelInfo)),
-			enabled:                true,
-			samplingIntervalBlocks: DefaultSamplingIntervalBlocks,
-			maxMarketsPerRun:       DefaultMaxMarketsPerRun,
-			configReloadInterval:   100,
-		}
-	}
-	return extensionInstance
+// samplingConfig is the lp_rewards_config row.
+type samplingConfig struct {
+	enabled          bool
+	intervalBlocks   int64
+	maxMarketsPerRun int64
 }
 
 // InitializeExtension registers hooks needed by this extension
@@ -73,11 +37,6 @@ func InitializeExtension() {
 	err := precompiles.RegisterInitializer(ExtensionName, initializePrecompile)
 	if err != nil {
 		panic(fmt.Sprintf("failed to register %s initializer: %v", ExtensionName, err))
-	}
-
-	// Register engine ready hook
-	if err := hooks.RegisterEngineReadyHook(ExtensionName+"_engine_ready", engineReadyHook); err != nil {
-		panic(fmt.Sprintf("failed to register %s engine ready hook: %v", ExtensionName, err))
 	}
 
 	// Register end-block hook for KEYLESS internal sampling
@@ -92,124 +51,69 @@ func initializePrecompile(ctx context.Context, service *common.Service, db sql.D
 	return precompiles.Precompile{}, nil
 }
 
-// engineReadyHook initializes engine operations
-func engineReadyHook(ctx context.Context, app *common.App) error {
-	logger := app.Service.Logger.New(ExtensionName)
-
-	var db sql.DB = app.DB
-	if db == nil {
-		logger.Warn("app.DB is nil; LP rewards extension may not be fully operational")
-	}
-
-	// Build engine operations wrapper
-	engOps := internal.NewEngineOperations(app.Engine, db, app.Service.DBPool, app.Accounts, app.Service.Logger)
-
-	// Create extension instance and set basic values
-	ext := GetExtension()
-	ext.logger = logger
-	ext.service = app.Service
-	ext.engOps = engOps
-
-	// Load config from database - only update if successful, otherwise keep defaults
-	enabled, interval, maxMarkets, err := engOps.LoadLPRewardsConfig(ctx)
-	if err != nil {
-		logger.Warn("failed to load LP rewards config; using defaults", "error", err)
-	} else {
-		ext.enabled = enabled
-		ext.samplingIntervalBlocks = int64(interval)
-		ext.maxMarketsPerRun = maxMarkets
-	}
-
-	// Load config from node TOML [extensions.tn_lp_rewards]
-	if ext.service != nil && ext.service.LocalConfig != nil {
-		if m, ok := ext.service.LocalConfig.Extensions[ExtensionName]; ok {
-			// config_reload_interval_blocks (default: 100)
-			if v, ok2 := m["config_reload_interval_blocks"]; ok2 && v != "" {
-				var parsed int64
-				if _, err := fmt.Sscan(v, &parsed); err != nil {
-					logger.Warn("failed to parse config_reload_interval_blocks, using default", "value", v, "error", err)
-				} else if parsed > 0 {
-					ext.configReloadInterval = parsed
-				}
-			}
-		}
-	}
-
-	logger.Info("LP rewards extension initialized (Internal Hook mode)",
-		"enabled", ext.enabled,
-		"sampling_interval_blocks", ext.samplingIntervalBlocks,
-		"max_markets_per_run", ext.maxMarketsPerRun)
-
-	return nil
-}
-
 // endBlockHook is called on every node at the end of each block.
 // It performs reward sampling as a consensus rule (no keys/nonces needed).
+//
+// The block's height and the lp_rewards_config row, read through the block's
+// transaction (app.DB), decide whether and what to sample.
 func endBlockHook(ctx context.Context, app *common.App, block *common.BlockContext) error {
-	ext := GetExtension()
-
-	if block == nil || ext.engOps == nil {
+	if block == nil {
 		return nil
 	}
 
-	blockHeight := block.Height
-
-	// Snapshot config values under RLock to avoid races with reloadConfig
-	ext.mu.RLock()
-	enabled := ext.enabled
-	samplingIntervalBlocks := ext.samplingIntervalBlocks
-	configReloadInterval := ext.configReloadInterval
-	maxMarketsPerRun := ext.maxMarketsPerRun
-	ext.mu.RUnlock()
-
-	// Reload config periodically
-	if configReloadInterval > 0 && blockHeight-atomic.LoadInt64(&ext.lastCheckedHeight) >= configReloadInterval {
-		ext.reloadConfig(ctx)
-		atomic.StoreInt64(&ext.lastCheckedHeight, blockHeight)
-	}
-
-	if !enabled {
-		return nil
+	cfg, err := readConfig(ctx, app)
+	if err != nil {
+		return fmt.Errorf("read LP rewards config at block %d: %w", block.Height, err)
 	}
 
 	// Check if it's time to sample (every N blocks)
-	if samplingIntervalBlocks <= 0 || blockHeight%samplingIntervalBlocks != 0 {
+	if !cfg.enabled || cfg.intervalBlocks <= 0 || block.Height%cfg.intervalBlocks != 0 {
 		return nil
 	}
 
-	// Execute sampling logic directly against the engine (Internal call)
-	// This is deterministic and run by all nodes at the same height.
-	return ext.performInternalSampling(ctx, app, blockHeight, maxMarketsPerRun)
+	performInternalSampling(ctx, app, block.Height, cfg.maxMarketsPerRun)
+	return nil
 }
 
-// reloadConfig reloads configuration from database
-func (ext *Extension) reloadConfig(ctx context.Context) {
-	if ext.engOps == nil {
-		return
+// readConfig reads the lp_rewards_config row through the block's transaction.
+// Without a row or a table it returns the default values.
+func readConfig(ctx context.Context, app *common.App) (samplingConfig, error) {
+	cfg := samplingConfig{
+		enabled:          true,
+		intervalBlocks:   DefaultSamplingIntervalBlocks,
+		maxMarketsPerRun: DefaultMaxMarketsPerRun,
 	}
 
-	enabled, interval, maxMarkets, err := ext.engOps.LoadLPRewardsConfig(ctx)
-	if err != nil {
-		ext.logger.Warn("failed to reload LP rewards config", "error", err)
-		return
+	err := app.Engine.ExecuteWithoutEngineCtx(ctx, app.DB,
+		`SELECT enabled, sampling_interval_blocks, max_markets_per_run
+		 FROM main.lp_rewards_config WHERE id = 1`, nil,
+		func(row *common.Row) error {
+			if len(row.Values) != 3 {
+				return fmt.Errorf("expected 3 columns, got %d", len(row.Values))
+			}
+			enabled, ok1 := row.Values[0].(bool)
+			interval, ok2 := row.Values[1].(int64)
+			maxMarkets, ok3 := row.Values[2].(int64)
+			if !ok1 || !ok2 || !ok3 {
+				return fmt.Errorf("unexpected column types %T, %T, %T", row.Values[0], row.Values[1], row.Values[2])
+			}
+			cfg = samplingConfig{enabled: enabled, intervalBlocks: interval, maxMarketsPerRun: maxMarkets}
+			return nil
+		})
+	if err != nil && !errors.Is(err, engine.ErrUnknownTable) {
+		return samplingConfig{}, err
 	}
-
-	ext.mu.Lock()
-	ext.enabled = enabled
-	ext.samplingIntervalBlocks = int64(interval)
-	ext.maxMarketsPerRun = maxMarkets
-	ext.mu.Unlock()
-
-	ext.logger.Debug("reloaded LP rewards config",
-		"enabled", enabled,
-		"sampling_interval_blocks", interval,
-		"max_markets_per_run", maxMarkets)
+	return cfg, nil
 }
 
 // performInternalSampling executes sampling logic for all active markets in a single batch.
 // This runs within the block execution transaction.
-func (ext *Extension) performInternalSampling(ctx context.Context, app *common.App, blockHeight int64, maxMarketsPerRun int) error {
-	ext.logger.Info("performing batch LP rewards sampling",
+func performInternalSampling(ctx context.Context, app *common.App, blockHeight int64, maxMarketsPerRun int64) {
+	logger := log.DiscardLogger
+	if app.Service != nil {
+		logger = app.Service.Logger
+	}
+	logger.Info("performing batch LP rewards sampling",
 		"block", blockHeight,
 		"limit", maxMarketsPerRun)
 
@@ -217,19 +121,18 @@ func (ext *Extension) performInternalSampling(ctx context.Context, app *common.A
 	// This performs the entire sampling loop inside a single SQL context for efficiency.
 	res, err := app.Engine.CallWithoutEngineCtx(ctx, app.DB, "main", "sample_all_active_lp_rewards", []any{
 		blockHeight,
-		int64(maxMarketsPerRun),
+		maxMarketsPerRun,
 	}, nil)
 
 	if err != nil {
-		ext.logger.Error("batch internal sampling failed", "error", err)
-		return nil // We don't return error to avoid halting network on logic issues
+		// We don't return the error, to avoid halting the network on logic issues
+		logger.Error("batch internal sampling failed", "error", err)
+		return
 	}
 
 	if res.Error != nil {
-		ext.logger.Warn("batch sampling execution error", "error", res.Error)
+		logger.Warn("batch sampling execution error", "error", res.Error)
 	} else {
-		ext.logger.Info("batch internal LP rewards sampling completed", "block", blockHeight)
+		logger.Info("batch internal LP rewards sampling completed", "block", blockHeight)
 	}
-
-	return nil
 }
