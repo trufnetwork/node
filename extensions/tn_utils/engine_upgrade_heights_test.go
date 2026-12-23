@@ -28,3 +28,11 @@ func TestEngineUpgradeHeights(t *testing.T) {
 	_, ok := precompiles.NestedCallChecksHeight("some-other-chain")
 	require.False(t, ok)
 }
+
+func TestRawStatementHeights(t *testing.T) {
+	require.Equal(t, map[string]int64{"tn-v2.1": 3470000, "testnet-v1": 16257000}, rawStatementHeights)
+	height := heightIn(rawStatementHeights)
+	require.Equal(t, int64(3470000), height("tn-v2.1"))
+	require.Equal(t, int64(16257000), height("testnet-v1"))
+	require.Equal(t, int64(math.MaxInt64), height("some-other-chain"))
+}
