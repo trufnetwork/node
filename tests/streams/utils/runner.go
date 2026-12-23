@@ -175,16 +175,19 @@ func setupCacheExtension(ctx context.Context, cacheConfig *cache.CacheOptions, p
 		return nil, fmt.Errorf("failed to setup cache extension: %w", err)
 	}
 
+	// Stop the scheduler before the test runs. Its jobs would query the test's own
+	// database connection, which runs one query at a time. Tests refresh the cache themselves.
+	if ext.Scheduler() != nil {
+		if stopErr := ext.Scheduler().Stop(); stopErr != nil {
+			mockService.Logger.Error("failed to stop scheduler", "error", stopErr)
+		}
+	}
+
 	// Register extension for cleanup
 	tn_cache.SetExtension(ext)
 
 	cleanup := func() {
 		// Stop background tasks
-		if ext.Scheduler() != nil {
-			if stopErr := ext.Scheduler().Stop(); stopErr != nil {
-				mockService.Logger.Error("failed to stop scheduler", "error", stopErr)
-			}
-		}
 		if ext.SyncChecker() != nil {
 			ext.SyncChecker().Stop()
 		}
