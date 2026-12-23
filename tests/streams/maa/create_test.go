@@ -179,6 +179,15 @@ func testMAACreateRuleJoinAndGetters(t *testing.T) func(context.Context, *kwilTe
 			func(row *common.Row) error { acts = append(acts, row.Values[1].(string)); return nil }))
 		require.Equal(t, []string{"ob_cancel_order", "ob_place_order"}, acts)
 
+		// maa_get_rule_actions(rule_id) -> the stored list, in the same columns and order.
+		var stored [][]any
+		require.NoError(t, callAs(ctx, platform, restricted, "maa_get_rule_actions", []any{ruleID},
+			func(row *common.Row) error { stored = append(stored, row.Values); return nil }))
+		require.Equal(t, [][]any{
+			{"main", "ob_cancel_order", nil},
+			{"main", "ob_place_order", "0x" + hex.EncodeToString(repeat(0xcc, 32))},
+		}, stored)
+
 		// maa_get_events(rule_id) -> CREATE_RULE (restricted) then JOIN (unrestricted).
 		var evtTypes, evtRoles []string
 		require.NoError(t, callAs(ctx, platform, restricted, "maa_get_events", []any{ruleID, int64(100), int64(0)},
