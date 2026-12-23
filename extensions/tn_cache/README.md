@@ -2,6 +2,8 @@
 
 The TN_Cache extension provides a node-local caching layer for TRUF.NETWORK specific queries, optimizing expensive read operations without affecting network consensus.
 
+> **Note:** Keep this extension off for now. The next release changes how it works.
+
 ## Configuration
 
 Enable and configure the extension in your node's `config.toml` file.

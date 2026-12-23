@@ -564,7 +564,6 @@ sudo systemctl restart kwild
 ## Next Steps
 
 1. **Monitor your node**: Regularly check sync status with `kwild admin status`
-2. **Enable extensions**: Consider enabling `tn_cache` for better performance (see [Node Operator Guide](./node-operator-guide.md#cache-extension-tn_cache))
 
 ## Additional Resources
 

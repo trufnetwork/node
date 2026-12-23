@@ -160,53 +160,30 @@ curl -s http://<your-instance-public-ip>:8000/sse
 
 ## Advanced Configuration
 
-### Enable Cache Extension
+### Cache Extension
 
-The `tn_cache` extension provides **node-local caching** for expensive stream queries, making reads on deep composed streams as fast as on simple primitive streams. Enabling it is optional and **affects only your node**.
+The `tn_cache` extension stores the results of expensive stream queries on your node. It is off by default.
 
-To enable the cache extension on the AMI deployment:
+> **Note:** Keep this extension off for now. The next release changes how it works, and this section will then say how to turn it on.
 
-1. **Access the container shell**:
+If you turned it on, open the config file in the container:
+
 ```bash
-docker exec -it tn-node sh
+docker exec -it tn-node vi /root/.kwild/config.toml
 ```
 
-2. **Edit the config file** (you can use `vi` or `sed`):
-```bash
-# Using nano
-nano /root/.kwild/config.toml
+Turn the extension off:
 
-# Or using sed to append the configuration
-cat >> /root/.kwild/config.toml << 'EOF'
-
+```toml
 [extensions.tn_cache]
-enabled = "true"
-# Optional: Add stream configs here - see detailed guide for examples
-EOF
+enabled = "false"
 ```
 
-3. **Exit the container**:
-```bash
-exit
-```
+Then restart the node:
 
-4. **Restart the node** to apply changes:
 ```bash
 sudo systemctl restart tn-node
 ```
-
-5. **Verify the cache is enabled**:
-```bash
-docker logs tn-node | grep -i cache
-```
-
-**Caveats (when cache is ignored)**:
-- `frozen_at` or `base_time` parameters set → falls back to full computation
-- Primitive streams (`*_primitive` actions) are never cached
-- `get_index_change` relies on underlying cache via `get_index`; same rules apply
-
-For complete configuration options (stream lists, schedules, metrics, troubleshooting), see:
-[extensions/tn_cache/README.md](https://github.com/trufnetwork/node/blob/main/extensions/tn_cache/README.md)
 
 ### Become a Validator
 
