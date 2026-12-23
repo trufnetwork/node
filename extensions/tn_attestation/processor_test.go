@@ -485,7 +485,7 @@ func (b *recordingBroadcaster) BroadcastTx(ctx context.Context, tx *ktypes.Trans
 	b.lastTx = tx
 	b.nonces = append(b.nonces, tx.Body.Nonce)
 	if b.failOnCall > 0 && b.calls == b.failOnCall {
-		return ktypes.Hash{}, nil, fmt.Errorf("broadcast tx: invalid nonce")
+		return ktypes.Hash{}, nil, ktypes.ErrMempoolFull
 	}
 	return ktypes.Hash{}, &ktypes.TxResult{Code: uint32(ktypes.CodeOk)}, nil
 }
@@ -573,8 +573,7 @@ func TestNonceTracking(t *testing.T) {
 
 		// Second submission fails — nonce should reset.
 		err = ext.submitSignature(context.Background(), items[1])
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid nonce")
+		require.ErrorIs(t, err, ktypes.ErrMempoolFull)
 
 		// Third submission should re-fetch from ledger (nonce 7+1=8 again).
 		// Note: stubAccounts returns a fixed nonce (doesn't advance on broadcast),

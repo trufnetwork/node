@@ -26,6 +26,10 @@ type QueryComponents struct {
 	ArgsBytes    []byte
 }
 
+// maxNonceAttempts bounds how many nonces a capture request tries while other
+// transactions of the node key hold them.
+const maxNonceAttempts = 10
+
 // EngineOperations wraps engine calls needed by the settlement extension
 type EngineOperations struct {
 	engine   common.Engine
@@ -84,9 +88,10 @@ func (e *EngineOperations) nextCycleNonce(ctx context.Context, accountID *ktypes
 	return nonce, nil
 }
 
-// advanceCycleNonce consumes the current nonce. Call it only after a broadcast
-// the mempool accepted: a rejected transaction never consumed its nonce, and
-// advancing past it would leave a gap that rejects everything after it.
+// advanceCycleNonce moves on to the next nonce. Call it only after a broadcast
+// the mempool accepted, or refused because another transaction holds the nonce.
+// After any other error the nonce is still free, and advancing past it would
+// leave a gap that rejects everything after it.
 func (e *EngineOperations) advanceCycleNonce() {
 	e.nonceMu.Lock()
 	defer e.nonceMu.Unlock()
@@ -759,14 +764,6 @@ func (e *EngineOperations) broadcastRequestAttestation(
 		return fmt.Errorf("get signer account: %w", err)
 	}
 
-	// Take the cycle's nonce rather than reading committed state. The previous
-	// capture of this cycle is still in the mempool, so the committed nonce is
-	// behind it and a transaction built from it would be rejected.
-	nextNonce, err := e.nextCycleNonce(ctx, signerAccountID)
-	if err != nil {
-		return err
-	}
-
 	// Encode arguments for request_attestation action
 	// Parameters: data_provider TEXT, stream_id TEXT, action_name TEXT, args_bytes BYTEA, encrypt_sig BOOL, max_fee NUMERIC
 	dataProviderArg, err := ktypes.EncodeValue(components.DataProvider)
@@ -809,29 +806,51 @@ func (e *EngineOperations) broadcastRequestAttestation(
 		}},
 	}
 
-	// Create transaction
-	tx, err := ktypes.CreateNodeTransaction(payload, chainID, nextNonce)
-	if err != nil {
-		return fmt.Errorf("create tx: %w", err)
-	}
+	var hash ktypes.Hash
+	var nextNonce uint64
+	for attempt := 1; ; attempt++ {
+		// Take the cycle's nonce rather than reading committed state. The previous
+		// capture of this cycle is still in the mempool, so the committed nonce is
+		// behind it and a transaction built from it would be rejected.
+		nextNonce, err = e.nextCycleNonce(ctx, signerAccountID)
+		if err != nil {
+			return err
+		}
 
-	// Sign transaction
-	if err := tx.Sign(signer); err != nil {
-		return fmt.Errorf("sign tx: %w", err)
-	}
+		// Create transaction
+		tx, err := ktypes.CreateNodeTransaction(payload, chainID, nextNonce)
+		if err != nil {
+			return fmt.Errorf("create tx: %w", err)
+		}
 
-	// Broadcast accept-only (sync mode = WaitAccept). Waiting for the commit is
-	// what limited a cycle to one capture per block: the next transaction could
-	// not be built until this one was in a block, so every book of a ladder
-	// landed in a different block and captured a different value.
-	//
-	// The returned result is nil by definition — the transaction is in the
-	// mempool, not in a block — so there is nothing to check here. Whether the
-	// action executed is answered by AttestationExists on the next poll: a
-	// request that reverted leaves no attestation row and is simply requested
-	// again, so no market can settle on a transaction that did not execute.
-	hash, _, err := broadcaster(ctx, tx, 0)
-	if err != nil {
+		// Sign transaction
+		if err := tx.Sign(signer); err != nil {
+			return fmt.Errorf("sign tx: %w", err)
+		}
+
+		// Broadcast accept-only (sync mode = WaitAccept). Waiting for the commit is
+		// what limited a cycle to one capture per block: the next transaction could
+		// not be built until this one was in a block, so every book of a ladder
+		// landed in a different block and captured a different value.
+		//
+		// The returned result is nil by definition — the transaction is in the
+		// mempool, not in a block — so there is nothing to check here. Whether the
+		// action executed is answered by AttestationExists on the next poll: a
+		// request that reverted leaves no attestation row and is simply requested
+		// again, so no market can settle on a transaction that did not execute.
+		hash, _, err = broadcaster(ctx, tx, 0)
+		if err == nil {
+			break
+		}
+
+		// tn_attestation and tn_digest sign with the same key, so one of their
+		// transactions may hold this nonce. Move on to the next one here, because
+		// stopping would leave the rest of the ladder for a later block.
+		if errors.Is(err, ktypes.ErrInvalidNonce) && attempt < maxNonceAttempts {
+			e.advanceCycleNonce()
+			continue
+		}
+
 		// Rejected, so the nonce was not consumed. Drop the counter rather than
 		// advance it: the caller abandons the rest of this cycle's captures and
 		// the next cycle re-seeds from committed state.

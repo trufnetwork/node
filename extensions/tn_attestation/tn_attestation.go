@@ -3,6 +3,7 @@ package tn_attestation
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/trufnetwork/kwil-db/app/key"
 	appconf "github.com/trufnetwork/kwil-db/app/node/conf"
@@ -109,7 +110,7 @@ func onLeaderAcquire(ctx context.Context, app *common.App, block *common.BlockCo
 	if block != nil {
 		ext.setLeader(true, block.Height)
 	}
-	ext.resetNonce() // re-fetch nonce from ledger on new leadership term
+	ext.resetNonce() // re-fetch nonce on new leadership term
 
 	logger := ext.Logger()
 	logger.Info("tn_attestation: acquired leadership")
@@ -175,17 +176,23 @@ func onLeaderEndBlock(ctx context.Context, app *common.App, block *common.BlockC
 	queue := GetAttestationQueue()
 	hashes := queue.DequeueAll()
 
+	var submitted []string
 	if len(hashes) > 0 {
 		logger := ext.Logger()
 		logger.Info("tn_attestation: processing queued attestations",
 			"count", len(hashes),
 			"block_height", block.Height)
-		ext.processAttestationHashes(ctx, hashes)
+		submitted = ext.processAttestationHashes(ctx, hashes)
 	}
 
 	if block != nil && ext.shouldPerformScan(block.Height) {
 		logger := ext.Logger()
 		pending, err := ext.fetchPendingHashes(ctx, int(ext.ScanBatchLimit()))
+		// The hashes submitted above still look unsigned here, because their
+		// signatures land in the next block at the earliest. Do not submit them twice.
+		pending = slices.DeleteFunc(pending, func(hash string) bool {
+			return slices.Contains(submitted, hash)
+		})
 		if err != nil {
 			logger.Error("tn_attestation: fallback scan failed", "error", err)
 		} else if len(pending) > 0 {

@@ -7,6 +7,7 @@ package tn_attestation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 const (
 	statusMaxAttempts   = 12
 	statusWorkerTimeout = 2 * time.Minute
+
+	// maxNonceAttempts bounds how often a signature is broadcast while its nonce
+	// is refused. After that it waits for the fallback scan.
+	maxNonceAttempts = 3
 )
 
 var statusRetryDelays = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
@@ -32,10 +37,10 @@ type txStatusWork struct {
 // canonical payload(s) for signing, and submits signatures back through
 // consensus. All failures are logged and do not abort the remainder of the
 // batch so we can make steady progress even when an individual record is
-// problematic.
-func (e *signerExtension) processAttestationHashes(ctx context.Context, hashes []string) {
+// problematic. It returns the hashes that had a signature broadcast.
+func (e *signerExtension) processAttestationHashes(ctx context.Context, hashes []string) (submitted []string) {
 	if len(hashes) == 0 {
-		return
+		return nil
 	}
 
 	e.mu.RLock()
@@ -43,7 +48,7 @@ func (e *signerExtension) processAttestationHashes(ctx context.Context, hashes [
 	e.mu.RUnlock()
 	if override != nil {
 		override(ctx, hashes)
-		return
+		return nil
 	}
 
 	logger := e.Logger()
@@ -62,9 +67,11 @@ func (e *signerExtension) processAttestationHashes(ctx context.Context, hashes [
 				logger.Error("tn_attestation: submit signature failed", "hash", hashHex, "requester", fmt.Sprintf("%x", item.Requester), "error", err)
 				continue
 			}
+			submitted = append(submitted, hashHex)
 			logger.Debug("tn_attestation: attestation signed", "hash", hashHex, "requester", fmt.Sprintf("%x", item.Requester))
 		}
 	}
+	return submitted
 }
 
 func (e *signerExtension) submitSignature(ctx context.Context, item *PreparedSignature) error {
@@ -93,14 +100,6 @@ func (e *signerExtension) submitSignature(ctx context.Context, item *PreparedSig
 		return fmt.Errorf("node signer not initialised")
 	}
 
-	// Use internal nonce tracking to avoid "invalid nonce" when submitting
-	// multiple attestations in a single EndBlock. The nonce is initialized
-	// from the ledger on first use and incremented after each broadcast.
-	nonce, err := e.nextNonce(ctx)
-	if err != nil {
-		return fmt.Errorf("get nonce: %w", err)
-	}
-
 	requestTxIDArg, err := ktypes.EncodeValue(item.RequestTxID)
 	if err != nil {
 		return fmt.Errorf("encode request_tx_id argument: %w", err)
@@ -118,23 +117,47 @@ func (e *signerExtension) submitSignature(ctx context.Context, item *PreparedSig
 		}},
 	}
 
-	tx, err := ktypes.CreateNodeTransaction(payload, service.GenesisConfig.ChainID, nonce)
-	if err != nil {
-		return fmt.Errorf("create tx: %w", err)
-	}
-	if err := tx.Sign(signer); err != nil {
-		return fmt.Errorf("sign tx: %w", err)
-	}
-
-	txHash, _, err := broadcaster.BroadcastTx(ctx, tx, 0) // Use BroadcastWaitAccept to avoid blocking consensus
-	if err != nil {
-		// Reset nonce on broadcast failure so next attempt re-fetches from
-		// the ledger instead of continuing with a potentially stale counter.
-		e.resetNonce()
-		return fmt.Errorf("broadcast tx: %w", err)
-	}
-
 	logger := e.Logger()
+
+	var txHash ktypes.Hash
+	for attempt := 1; ; attempt++ {
+		// Use internal nonce tracking to avoid "invalid nonce" when submitting
+		// multiple attestations in a single EndBlock. The nonce is initialized
+		// on first use and incremented after each broadcast.
+		nonce, err := e.nextNonce(ctx)
+		if err != nil {
+			return fmt.Errorf("get nonce: %w", err)
+		}
+
+		tx, err := ktypes.CreateNodeTransaction(payload, service.GenesisConfig.ChainID, nonce)
+		if err != nil {
+			return fmt.Errorf("create tx: %w", err)
+		}
+		if err := tx.Sign(signer); err != nil {
+			return fmt.Errorf("sign tx: %w", err)
+		}
+
+		txHash, _, err = broadcaster.BroadcastTx(ctx, tx, 0) // Use BroadcastWaitAccept to avoid blocking consensus
+		if err == nil {
+			break
+		}
+
+		// Reset nonce on broadcast failure so next attempt re-fetches it
+		// instead of continuing with a potentially stale counter.
+		e.resetNonce()
+
+		// tn_digest and tn_settlement sign with the same key, so the counter
+		// falls behind whenever one of them sends a transaction. A transaction
+		// refused for its nonce never entered the mempool, so sending the
+		// signature again with a fresh nonce cannot land it twice. Any other
+		// error may leave the transaction pending and is not retried here.
+		if !errors.Is(err, ktypes.ErrInvalidNonce) || attempt == maxNonceAttempts {
+			return fmt.Errorf("broadcast tx: %w", err)
+		}
+		logger.Debug("tn_attestation: nonce refused, retrying with a fresh one",
+			"hash", item.HashHex, "nonce", nonce, "attempt", attempt)
+	}
+
 	logger.Info("tn_attestation: signature broadcast",
 		"hash", item.HashHex,
 		"tx_hash", txHash,

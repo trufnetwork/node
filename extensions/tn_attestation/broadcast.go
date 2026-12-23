@@ -120,13 +120,18 @@ func (b *jsonRPCBroadcaster) TxQuery(ctx context.Context, txHash types.Hash) (*t
 	return b.client.TxQuery(ctx, txHash)
 }
 
+func (b *jsonRPCBroadcaster) GetAccount(ctx context.Context, account *types.AccountID, status types.AccountStatus) (*types.Account, error) {
+	return b.client.GetAccount(ctx, account, status)
+}
+
 // TxBroadcaster matches the subset of the JSON-RPC client used by the signing
 // worker to inject transactions.
 type TxBroadcaster interface {
 	BroadcastTx(ctx context.Context, tx *types.Transaction, sync uint8) (types.Hash, *types.TxResult, error)
 }
 
-// TxQueryClient interface for querying transaction status.
+// TxQueryClient interface for querying transaction status and the signer's account.
 type TxQueryClient interface {
 	TxQuery(ctx context.Context, txHash types.Hash) (*types.TxQueryResponse, error)
+	GetAccount(ctx context.Context, account *types.AccountID, status types.AccountStatus) (*types.Account, error)
 }
