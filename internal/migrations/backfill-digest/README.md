@@ -31,7 +31,7 @@ psql "$PG_URL" -v ON_ERROR_STOP=1 -A -F, -P footer=off -t -f candidates_no_table
 
 2) Insert candidates into the queue using kwil-cli in batches
 
-- Configure env: `PROVIDER`, `PRIVATE_KEY` (authorized wallet)
+- Configure env: `PROVIDER`, `PRIVATE_KEY` (of the database owner)
 - Execute the batch script; it will split CSV and send `exec-sql` inserts:
 
 ```bash
