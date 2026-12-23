@@ -2,6 +2,7 @@ package tn_cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -72,6 +73,9 @@ func ParseConfig(service *common.Service) (*config.ProcessedConfig, error) {
 	return processedConfig, nil
 }
 
+// errCacheDisabled is the error of a disabled cache.
+var errCacheDisabled = errors.New("tn_cache extension is disabled")
+
 // safeGetExtension returns the extension instance with proper error handling
 func safeGetExtension() (*Extension, error) {
 	ext := GetExtension()
@@ -79,7 +83,7 @@ func safeGetExtension() (*Extension, error) {
 		return nil, fmt.Errorf("tn_cache extension not initialized")
 	}
 	if !ext.IsEnabled() {
-		return nil, fmt.Errorf("tn_cache extension is disabled")
+		return nil, errCacheDisabled
 	}
 	return ext, nil
 }
@@ -154,7 +158,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("cache_height", types.IntType, false),
 					},
 				},
-				Handler: HandleHasCachedData,
+				Handler: readOnlyMethod(HandleHasCachedData),
 			},
 			{
 				Name:            "has_cached_data_v2",
@@ -174,7 +178,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("cache_height", types.IntType, false),
 					},
 				},
-				Handler: HandleHasCachedData,
+				Handler: readOnlyMethod(HandleHasCachedData),
 			},
 			{
 				Name:            "has_cached_index_data_v2",
@@ -194,7 +198,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("cache_height", types.IntType, false),
 					},
 				},
-				Handler: HandleHasCachedIndexData,
+				Handler: readOnlyMethod(HandleHasCachedIndexData),
 			},
 			{
 				Name:            "get_cached_data",
@@ -214,7 +218,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedData,
+				Handler: readOnlyMethod(HandleGetCachedData),
 			},
 			{
 				Name:            "get_cached_data_v2",
@@ -235,7 +239,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedData,
+				Handler: readOnlyMethod(HandleGetCachedData),
 			},
 			{
 				Name:            "get_cached_last_before",
@@ -252,7 +256,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedLastBefore,
+				Handler: readOnlyMethod(HandleGetCachedLastBefore),
 			},
 			{
 				Name:            "get_cached_last_before_v2",
@@ -270,7 +274,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedLastBefore,
+				Handler: readOnlyMethod(HandleGetCachedLastBefore),
 			},
 			{
 				Name:            "get_cached_first_after",
@@ -287,7 +291,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedFirstAfter,
+				Handler: readOnlyMethod(HandleGetCachedFirstAfter),
 			},
 			{
 				Name:            "get_cached_first_after_v2",
@@ -305,7 +309,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedFirstAfter,
+				Handler: readOnlyMethod(HandleGetCachedFirstAfter),
 			},
 			{
 				Name:            "get_cached_index_data",
@@ -323,7 +327,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedIndexData,
+				Handler: readOnlyMethod(HandleGetCachedIndexData),
 			},
 			{
 				Name:            "get_cached_index_data_v2",
@@ -342,7 +346,7 @@ func InitializeCachePrecompile(ctx context.Context, service *common.Service, db 
 						precompiles.NewPrecompileValue("value", TNNumericType, false),
 					},
 				},
-				Handler: HandleGetCachedIndexData,
+				Handler: readOnlyMethod(HandleGetCachedIndexData),
 			},
 		},
 	}, nil
