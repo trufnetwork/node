@@ -133,7 +133,7 @@ CREATE OR REPLACE ACTION update_lp_rewards_config(
 CREATE OR REPLACE ACTION get_active_markets_for_sampling($limit INT)
 PUBLIC VIEW RETURNS (query_id INT) {
     -- Validate limit parameter
-    if $limit IS NULL OR $limit < 1 {
+    if COALESCE($limit, 0) < 1 {
         ERROR('limit must be >= 1');
     }
 

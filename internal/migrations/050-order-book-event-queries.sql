@@ -40,7 +40,8 @@ CREATE OR REPLACE ACTION get_order_events_by_wallet(
     block_height INT8,
     block_timestamp INT8
 ) {
-    if $limit IS NULL OR $limit <= 0 { $limit := 100; }
+    if COALESCE($limit, 0) <= 0 { $limit := 100; }
+    if $limit > 1000 { ERROR('limit cannot exceed 1000'); }
     if $offset IS NULL OR $offset < 0 { $offset := 0; }
 
     -- Normalize the wallet: accept with/without a 0x prefix; require 40 hex chars

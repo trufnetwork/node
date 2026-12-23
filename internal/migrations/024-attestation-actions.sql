@@ -300,7 +300,8 @@ CREATE OR REPLACE ACTION list_attestations(
     encrypt_sig BOOLEAN
 ) {
     -- Validate and apply defaults
-    IF $limit IS NULL OR $limit > 5000 {
+    $limit := COALESCE($limit, 5000);
+    IF $limit > 5000 {
         $limit := 5000;
     }
     IF $offset IS NULL {
