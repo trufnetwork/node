@@ -6,12 +6,12 @@ The TN_Cache extension provides a node-local caching layer for TRUF.NETWORK spec
 
 ## Configuration
 
-Enable and configure the extension in your node's `config.toml` file.
+Configure the extension in your node's `config.toml` file.
 
 ```toml
 [extensions.tn_cache]
-# Enable or disable the extension.
-enabled = "true"
+# Enable or disable the extension. Keep it "false" for now.
+enabled = "false"
 
 # Optional: Schedule for re-resolving wildcards and IncludeChildren (default: daily at midnight)
 # Set to empty string to disable automatic re-resolution
@@ -256,10 +256,10 @@ The `tn_cache` extension accelerates **read-only** stream queries by storing res
 | **Shutdown / Disable** | Setting `enabled = "false"` and restarting cleans up the cache schema safely.  Cached data persists across restarts while enabled. |
 
 ### 3. Minimal Configuration Recap
-Enable in `config.toml`:
+Set in `config.toml`:
 ```toml
 [extensions.tn_cache]
-enabled = "true"
+enabled = "false" # keep it off for now
 # ONE of the blocks below
 # inline JSON
 streams_inline = '''[ { "data_provider":"0xabc...", "stream_id":"st123...", "cron_schedule":"0 * * * *" } ]'''

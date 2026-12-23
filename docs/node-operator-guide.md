@@ -486,12 +486,7 @@ The `tn_cache` extension stores the results of expensive stream queries on your 
 
 > **Note:** Keep this extension off for now. The next release changes how it works, and this section will then say how to turn it on.
 
-If you turned it on, turn it off in `config.toml` and restart `kwild`:
-
-```toml
-[extensions.tn_cache]
-enabled = "false"
-```
+If you turned it on, remove the whole `[extensions.tn_cache]` section from `config.toml` and restart `kwild`.
 
 ### Vacuum Extension (tn_vacuum)
 

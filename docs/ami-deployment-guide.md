@@ -172,14 +172,7 @@ If you turned it on, open the config file in the container:
 docker exec -it tn-node vi /root/.kwild/config.toml
 ```
 
-Turn the extension off:
-
-```toml
-[extensions.tn_cache]
-enabled = "false"
-```
-
-Then restart the node:
+Remove the whole `[extensions.tn_cache]` section, then restart the node:
 
 ```bash
 sudo systemctl restart tn-node
