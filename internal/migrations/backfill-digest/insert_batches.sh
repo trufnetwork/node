@@ -2,14 +2,14 @@
 set -euo pipefail
 
 # ========================================
-# CONFIGURATION - EDIT THESE VALUES
+# CONFIGURATION
 # ========================================
 
-# RPC URL for kwil node
-PROVIDER="http://localhost:8484"
+# RPC URL for kwil node, from the environment
+PROVIDER="${PROVIDER:-http://localhost:8484}"
 
-# Wallet private key to sign exec-sql transactions
-PRIVATE_KEY="0000000000000000000000000000000000000000000000000000000000000001"
+# Private key of the database owner, from the environment
+PRIVATE_KEY="${PRIVATE_KEY:?set it to the private key of the database owner}"
 
 # Directory containing chunk files (created by split_into_chunks.sh)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
