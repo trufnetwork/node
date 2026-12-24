@@ -104,12 +104,14 @@ func testLPPayoutShares(t *testing.T) func(context.Context, *kwilTesting.Platfor
 
 				if tc.samples == nil {
 					require.Zero(t, paidTotal.Sign(), "without samples the LP part stays in the vault")
-				}
-				if total == 0 {
 					return
 				}
 
 				require.Equal(t, lpPart.String(), paidTotal.String(), "the LP part is paid out in full")
+				if total == 0 {
+					require.Equal(t, lpPart.String(), paid[0].String(), "the LP with the lowest id gets all of it")
+					return
+				}
 				withRemainder := 0
 				for lp, sum := range sums {
 					share := new(big.Int).Mul(lpPart, big.NewInt(sum))
