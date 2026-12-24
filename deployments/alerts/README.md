@@ -1,6 +1,6 @@
 # Node alerts
 
-Two small alerts send Telegram messages from each node. Both read the same settings file and run every 5 minutes from a systemd timer. `tn-node-alert` can also watch the whole network, from a node or from a host that runs no node.
+Three small alerts send Telegram messages. They read the same settings file and run every 5 minutes from a systemd timer. `tn-pg-alert` and `tn-node-alert` run on each node. `tn-node-alert` can also watch the whole network, from a node or from a host that runs no node. `tn-leader-alert` reads the database of the network's indexer and stays off until it is given one.
 
 ## tn-pg-alert: Postgres runs a program
 
@@ -37,6 +37,71 @@ TN OK: blocks are moving again through the gateway, height 3229190, after 41 min
 
 These messages always go to the chat and the journal, whatever `NODE_ALERTS` says. A message that fails to send goes out on the next run. If the chain starts again from a lower height, delete `/var/lib/tn-alert/network-state`, or the network looks down until it passes the old height.
 
+## tn-leader-alert: a leader-only action by another wallet
+
+Some actions may be run by the current block leader only, such as `auto_digest` and `sign_attestation`. The leader's node runs them by itself. `tn-leader-alert` tells operators when a wallet other than the leader runs one of them. For example:
+
+```text
+TN ALERT: a leader-only action ran for a wallet other than the leader.
+0x1111111111111111111111111111111111111111 ran auto_digest: 1 time(s), blocks 3229140 to 3229140
+```
+
+When three calls of one such wallet were refused within 24 hours, a notice goes out once, without a sound:
+
+```text
+TN notice: leader-only actions keep being refused for a wallet other than the leader.
+0x2222222222222222222222222222222222222222 was refused 3 time(s), blocks 3229120 to 3229150: auto_digest, sign_attestation
+```
+
+After a gap in the checks, the calls of the whole gap and of the 24 hours before it count together.
+
+Each run checks the blocks the indexer stored since the last run that sent its message, so a failed send is retried. The first run starts at the newest block, and earlier calls do not count. When no new block could be checked for `STALL_MINUTES`, because the indexer is behind or its database does not answer, one message says so, and one more says when blocks are checked again. No block is skipped in between. If the chain starts again from a lower height, delete `/var/lib/tn-alert/leader-state`, or no block is checked until it passes the old height. These messages always go to the chat and the journal, whatever `NODE_ALERTS` says.
+
+### Set it up
+
+Run it on one host that reaches the indexer's PostgreSQL database and has `psql`.
+
+1. Create a database user that can only read the two tables:
+
+   ```sql
+   CREATE ROLE tn_alert LOGIN PASSWORD '...';
+   GRANT SELECT ON blocks, transactions TO tn_alert;
+   ```
+
+2. Install the alerts (see below) and add to `/etc/tn-alert/telegram.env`:
+
+   ```bash
+   INDEXER_DB='host=10.0.0.3 port=5432 dbname=indexer user=tn_alert'
+   INDEXER_DB_PASSWORD=...
+   ```
+
+   On a host that runs no node, also add `NODE_CONTAINER=none` and turn `tn-pg-alert` off: `sudo systemctl disable --now tn-pg-alert.timer`
+
+3. Check that it reads the database. This prints what a range of past blocks holds. It sends no message and saves nothing:
+
+   ```bash
+   sudo tn-leader-alert --from 3200000 --to 3229140
+   ```
+
+   In a range, a wallet is listed as refused when three of its calls in that range were refused. A query stops with an error after 60 seconds. If that happens, split the range.
+
+### Who counts as the leader
+
+The indexer stores the leader's public key with each block, as the block's proposer. The leader's node signs its scheduled jobs with the same key, and the sender of such a transaction is that public key. So the script takes the leader from each block, not from a setting.
+
+When an operator runs one of these actions by hand with the leader's key, for example with `kwil-cli`, the sender is the key's Ethereum address instead. Put that address in `LEADER_SENDERS`, or the call is reported.
+
+### What the indexer shows
+
+The indexer has one row for each transaction in a block, with the name of the action that the transaction calls.
+
+- A transaction can call its action several times. It is still one row and counts once.
+- When an agent wallet runs an action, the name is `maa_exec:<action>`. The script checks these too.
+- An action can call other actions. The row names only the first one, so the script sees direct calls only.
+- A row holds an error code, not the reason. Any leader-only call that ended with an error counts as refused.
+
+The script holds the list of leader-only actions. When a migration adds one, add it there. The test compares the list with the migrations.
+
 ## A chat shared with other teams
 
 When other teams read the chat too, let it hear only about network outages:
@@ -62,7 +127,7 @@ cd deployments/alerts
 sudo ./install.sh
 ```
 
-The script installs `/usr/local/bin/tn-pg-alert` and `/usr/local/bin/tn-node-alert`, their services and timers, and an empty settings file `/etc/tn-alert/telegram.env` (mode 600). Until the token is set, alerts go to the system journal only (`journalctl -t tn-pg-alert -t tn-node-alert`).
+The script installs `tn-pg-alert`, `tn-node-alert` and `tn-leader-alert` in `/usr/local/bin`, their services and timers, and an empty settings file `/etc/tn-alert/telegram.env` (mode 600). Until the token is set, alerts go to the system journal only (`journalctl -t tn-pg-alert -t tn-node-alert -t tn-leader-alert`).
 
 ## Set the Telegram token
 
@@ -77,7 +142,7 @@ The script installs `/usr/local/bin/tn-pg-alert` and `/usr/local/bin/tn-node-ale
    TELEGRAM_TOPIC_ID=42
    ```
 
-4. Check that messages arrive: `sudo tn-pg-alert --test` and `sudo tn-node-alert --test`. The test message goes to the chat even with `NODE_ALERTS=journal`.
+4. Check that messages arrive: `sudo tn-pg-alert --test` and `sudo tn-node-alert --test`, and `sudo tn-leader-alert --test` where `INDEXER_DB` is set. The test message goes to the chat even with `NODE_ALERTS=journal`.
 
 No restart is needed. The next timer run reads the file.
 
@@ -96,9 +161,14 @@ No restart is needed. The next timer run reads the file.
 | `GATEWAY_RPC` | empty | The gateway's JSON-RPC address. Set it to watch the network |
 | `NODE_RPCS` | empty | Nodes to watch with the gateway, as `label=url` pairs separated by spaces |
 | `NETWORK_LABEL` | `TN` | Network name shown in the network messages |
-| `STALL_MINUTES` | `10` | Minutes without a new block before the first alert, for the node and for the network |
+| `INDEXER_DB` | empty | The indexer's PostgreSQL database, as a `psql` connection string without the password. Set it to turn `tn-leader-alert` on |
+| `INDEXER_DB_PASSWORD` | empty | Password of the database user |
+| `LEADER_SENDERS` | empty | More sender ids that belong to the leader, in hex and separated by spaces, such as the leader key's address |
+| `STALL_MINUTES` | `10` | Minutes without a new block before the first alert, for the node, for the network and for `tn-leader-alert` |
 | `REPEAT_MINUTES` | `60` | Minutes between repeats while a stall or an outage lasts |
 
 ## Test
 
 `./node-health-alert.test.sh` runs the script against a local fake RPC server and a fake Telegram. It needs bash, python3 and curl.
+
+`./leader-action-alert.test.sh` does the same for `tn-leader-alert` with a fake `psql`. With `PG_TEST_CONTAINER` set to the name of a running Postgres container, it also runs the SQL there.
