@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/trufnetwork/kwil-db/extensions/precompiles"
+	blockprocessor "github.com/trufnetwork/kwil-db/node/block_processor"
 	pggenerate "github.com/trufnetwork/kwil-db/node/engine/pg_generate"
 	"github.com/trufnetwork/kwil-db/node/txapp"
 )
@@ -22,9 +23,10 @@ var engineUpgradeHeights = map[string]int64{
 }
 
 // rawStatementHeights holds, for each chain ID, the height that init passes to
-// txapp.SetOwnerRawStatementsHeight. As with engineUpgradeHeights, every node of
-// a chain must run a release with this map before the chain reaches its height.
-// A chain that is not listed has no height.
+// txapp.SetOwnerRawStatementsHeight and blockprocessor.SetBlockSignaturesHeight.
+// As with engineUpgradeHeights, every node of a chain must run a release with
+// this map before the chain reaches its height. A chain that is not listed has
+// no height.
 var rawStatementHeights = map[string]int64{
 	"tn-v2.1":    3470000,  // mainnet
 	"testnet-v1": 16257000, // testnet
@@ -43,6 +45,7 @@ func heightIn(heights map[string]int64) func(chainID string) int64 {
 
 func init() {
 	txapp.SetOwnerRawStatementsHeight(heightIn(rawStatementHeights))
+	blockprocessor.SetBlockSignaturesHeight(heightIn(rawStatementHeights))
 	pggenerate.SetUpgradeHeights(heightIn(engineUpgradeHeights))
 	for chainID, height := range engineUpgradeHeights {
 		precompiles.SetNestedCallChecksHeight(chainID, height)
