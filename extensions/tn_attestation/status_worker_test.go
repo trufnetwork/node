@@ -70,6 +70,10 @@ func (f *fakeTxQueryClient) TxQuery(ctx context.Context, txHash ktypes.Hash) (*k
 	return resp, err
 }
 
+func (f *fakeTxQueryClient) GetAccount(context.Context, *ktypes.AccountID, ktypes.AccountStatus) (*ktypes.Account, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+
 func (f *fakeTxQueryClient) Calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

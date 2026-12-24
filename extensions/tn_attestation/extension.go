@@ -38,8 +38,8 @@ type signerExtension struct {
 	processOverride func(context.Context, []string)
 
 	// pendingNonce tracks the next nonce to use for attestation transactions.
-	// Initialized from the ledger on first use, then incremented after each
-	// successful broadcast. This prevents "invalid nonce" errors when
+	// Initialized from the account's pending nonce on first use, then incremented
+	// after each successful broadcast. This prevents "invalid nonce" errors when
 	// submitting multiple attestations in a single EndBlock.
 	pendingNonce      uint64
 	nonceInitialized  bool
@@ -287,7 +287,7 @@ func parsePositiveInt64(raw string) (int64, error) {
 	return v, nil
 }
 
-// resetNonce clears the cached nonce so the next submission re-fetches from the ledger.
+// resetNonce clears the cached nonce so the next submission re-fetches it.
 func (e *signerExtension) resetNonce() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -296,7 +296,8 @@ func (e *signerExtension) resetNonce() {
 }
 
 // nextNonce returns the next nonce to use and increments the internal counter.
-// On first call (or after reset), it initializes from the ledger.
+// On first call (or after reset), it initializes from the account's pending nonce,
+// or from the ledger when that is unavailable.
 func (e *signerExtension) nextNonce(ctx context.Context) (uint64, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -307,7 +308,6 @@ func (e *signerExtension) nextNonce(ctx context.Context) (uint64, error) {
 		return nonce, nil
 	}
 
-	// Initialize from ledger
 	accounts := e.accounts
 	db := e.db
 	if accounts == nil || db == nil {
@@ -324,9 +324,22 @@ func (e *signerExtension) nextNonce(ctx context.Context) (uint64, error) {
 		return 0, fmt.Errorf("derive account id: %w", err)
 	}
 
-	account, err := accounts.GetAccount(ctx, db, accountID)
-	if err != nil {
-		return 0, fmt.Errorf("get account: %w", err)
+	// During EndBlock the ledger still shows the previous block's nonce. Only the
+	// mempool counts the account's transactions in this block and those waiting
+	// for the next one, and its count is the one a broadcast is checked against.
+	var account *ktypes.Account
+	if e.txQueryClient != nil {
+		account, err = e.txQueryClient.GetAccount(ctx, accountID, ktypes.AccountStatusPending)
+		if err != nil {
+			e.logger.Warn("tn_attestation: pending nonce unavailable, using the ledger", "error", err)
+			account = nil
+		}
+	}
+	if account == nil {
+		account, err = accounts.GetAccount(ctx, db, accountID)
+		if err != nil {
+			return 0, fmt.Errorf("get account: %w", err)
+		}
 	}
 	// GetAccount returns a zero-value account (nonce=0) when not found,
 	// so nonce+1 = 1 for the first ever transaction.

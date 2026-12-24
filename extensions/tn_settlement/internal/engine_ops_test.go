@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -797,6 +798,8 @@ type recordingBroadcaster struct {
 	nonces    []uint64
 	// failOn is the 1-based call number that returns an error; 0 never fails.
 	failOn int
+	// taken holds the nonces that other transactions of the account use.
+	taken []uint64
 	// nilResult returns a nil *TxResult, which is what an accept-only broadcast
 	// gives back: the tx is in the mempool, so there is no execution result.
 	nilResult bool
@@ -808,7 +811,10 @@ func (r *recordingBroadcaster) broadcast(ctx context.Context, tx *ktypes.Transac
 	r.nonces = append(r.nonces, tx.Body.Nonce)
 
 	if r.failOn == call {
-		return ktypes.Hash{}, nil, errors.New("invalid nonce for account abc: got 5, expected 9")
+		return ktypes.Hash{}, nil, errors.New("mempool is full")
+	}
+	if slices.Contains(r.taken, tx.Body.Nonce) {
+		return ktypes.Hash{}, nil, fmt.Errorf("%w: got %d", ktypes.ErrInvalidNonce, tx.Body.Nonce)
 	}
 	if r.nilResult {
 		return ktypes.Hash{1, 2, 3}, nil, nil
@@ -896,6 +902,33 @@ func TestRequestAttestation_RejectionDoesNotConsumeTheNonce(t *testing.T) {
 	require.Equal(t, b.nonces[1], b.nonces[2],
 		"the rejected nonce was never consumed, so the next transaction must reuse it rather than leave a gap")
 	require.Equal(t, []uint64{11, 12, 12}, b.nonces)
+}
+
+// Another transaction of the node key can take a nonce before the cycle starts
+// or in the middle of it. The cycle continues with the next free one, so its
+// captures still reach the mempool together.
+func TestRequestAttestation_ContinuesPastATakenNonce(t *testing.T) {
+	accounts := &mockAccounts{currentNonce: 9}
+	ops, signer := newCaptureOps(t, accounts)
+	b := &recordingBroadcaster{nilResult: true, taken: []uint64{11, 13, 14}}
+
+	ops.BeginCycle()
+	for _, market := range captureMarkets(3) {
+		require.NoError(t, ops.RequestAttestationForMarket(context.Background(), "test-chain", signer, b.broadcast, market))
+	}
+	require.Equal(t, []uint64{11, 12, 13, 14, 15, 16}, b.nonces)
+	require.Equal(t, 1, accounts.nonceCalls)
+
+	// It gives up after maxNonceAttempts, and the next request starts over.
+	refuseAll := func(_ context.Context, tx *ktypes.Transaction, _ uint8) (ktypes.Hash, *ktypes.TxResult, error) {
+		b.nonces = append(b.nonces, tx.Body.Nonce)
+		return ktypes.Hash{}, nil, ktypes.ErrInvalidNonce
+	}
+	b.nonces = nil
+	require.ErrorIs(t, ops.RequestAttestationForMarket(context.Background(), "test-chain", signer, refuseAll, captureMarkets(1)[0]), ktypes.ErrInvalidNonce)
+	require.Len(t, b.nonces, maxNonceAttempts)
+	require.NoError(t, ops.RequestAttestationForMarket(context.Background(), "test-chain", signer, b.broadcast, captureMarkets(1)[0]))
+	require.Equal(t, 2, accounts.nonceCalls)
 }
 
 // T4. settle_market must keep waiting for the commit. isPermanentSettleError
