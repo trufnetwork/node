@@ -9,6 +9,7 @@ import (
 
 	"github.com/trufnetwork/kwil-db/common"
 	"github.com/trufnetwork/kwil-db/core/types"
+	"github.com/trufnetwork/kwil-db/extensions/precompiles"
 	"github.com/trufnetwork/kwil-db/node/types/sql"
 	"github.com/trufnetwork/node/extensions/tn_cache/internal"
 	"github.com/trufnetwork/node/extensions/tn_cache/internal/tracing"
@@ -29,19 +30,49 @@ const (
 	errValueNotDecimal       = "value is not a decimal. received %T"
 )
 
-// HandleIsEnabled handles the is_enabled precompile method
+// executesBlock reports whether a call is part of executing a block. Only the
+// block processor makes calls that name a chain on a connection that can write.
+// RPC calls have a read-only connection and name no chain.
+func executesBlock(ctx *common.EngineContext, app *common.App) bool {
+	if ctx == nil || ctx.TxContext == nil || app == nil {
+		return false
+	}
+	block := ctx.TxContext.BlockContext
+	if block == nil || block.ChainContext == nil || block.ChainContext.ChainID == "" {
+		return false
+	}
+	db, ok := app.DB.(sql.AccessModer)
+	return !ok || db.AccessMode() == sql.ReadWrite
+}
+
+// readOnlyMethod limits a cache method to read-only calls.
+func readOnlyMethod(handler precompiles.HandlerFunc) precompiles.HandlerFunc {
+	return func(ctx *common.EngineContext, app *common.App, inputs []any, resultFn func([]any) error) error {
+		if executesBlock(ctx, app) {
+			return errNotAvailable(errCacheDisabled)
+		}
+		return handler(ctx, app, inputs, resultFn)
+	}
+}
+
+// HandleIsEnabled handles the is_enabled precompile method. The cache serves
+// read-only calls, so it answers false while a block is executed.
 func HandleIsEnabled(ctx *common.EngineContext, app *common.App, inputs []any, resultFn func([]any) error) error {
 	ext := GetExtension()
-	enabled := ext != nil && ext.IsEnabled()
+	enabled := ext != nil && ext.IsEnabled() && !executesBlock(ctx, app)
 	return resultFn([]any{enabled})
 }
 
 // checkExtensionEnabled checks if the extension is enabled
 func checkExtensionEnabled() error {
 	if _, err := safeGetExtension(); err != nil {
-		return fmt.Errorf("tn_cache extension not available: %w", err)
+		return errNotAvailable(err)
 	}
 	return nil
+}
+
+func errNotAvailable(err error) error {
+	return fmt.Errorf("tn_cache extension not available: %w", err)
 }
 
 // Helper functions for handlers
