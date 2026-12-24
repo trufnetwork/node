@@ -21,8 +21,8 @@ This document walks the two end-to-end examples:
 
 > Roles, in MAA terms:
 > - **Restricted address (agent):** creates the rule; limited to the rule's allow-list; cannot
->   withdraw, bridge or transfer the wallet's funds, except to the block leader, which collects
->   network write fees. Within the allow-list it can use the wallet's whole balance, and with
+>   withdraw, bridge or transfer the wallet's funds. The actions it runs can pay network write fees
+>   to the block leader. Within the allow-list it can use the wallet's whole balance, and with
 >   trading actions it sets the price and size of its orders.
 > - **Unrestricted address (owner / LP):** funds the agent wallet; can run any allowed action
 >   *and* withdraw funds at any time.
@@ -36,9 +36,9 @@ see the [MAA activation rollout runbook](./maa-rollout.md).
 ## What the agent key controls
 
 The agent route and the token boundary stop the agent from withdrawing, bridging or transferring
-the wallet's tokens, apart from transfers to the block leader, which collects network write fees
-(see [What the token boundary blocks](#what-the-token-boundary-blocks)). They do not otherwise
-limit what an allow-listed action does with the wallet's value. A rule holds only the fee terms
+the wallet's tokens. Only the network write fees of the actions it runs go to the block leader
+(see [What the token boundary blocks](#what-the-token-boundary-blocks)). The route and the boundary
+do not otherwise limit what an allow-listed action does with the wallet's value. A rule holds only the fee terms
 and the allow-list, so nothing limits the price, size or counterparty of the agent's trades
 beyond the order book's own rules.
 
@@ -125,10 +125,13 @@ There is exactly **one carve-out** in the boundary: a `transfer` whose recipient
 leader's sender address** — the network's write-fee sink (`@leader_sender` in the fee-charging
 actions). The boundary compares the recipient with the current block leader's address, which
 consensus sets, so the carve-out passes no transfer to any other address. It does not check the
-amount or the action making the transfer: any transfer to the leader's address passes. With the
-allow-lists in this document, the only such transfers are write fees, so through the carve-out
-the agent can only spend the wallet's escrow on protocol fees. The carve-out is what makes the
-Data Provision Agent below possible.
+amount or the action making the transfer. The allow-list limits the action: the agent route runs only
+actions in the `main` namespace other than the per-bridge `<bridge>_transfer` ones. Those actions
+set their own fees, so through the carve-out the agent can only spend the wallet's escrow on
+protocol fees. The carve-out is what makes the Data Provision Agent below possible.
+
+`maa_get_rule_actions` returns the list exactly as the rule stored it. The rule hash commits to that
+list, so use it, not `maa_get_allowed_actions`, to recompute the hash.
 
 ### Lifecycle
 
@@ -143,7 +146,7 @@ Data Provision Agent below possible.
 5. **Monitor** — the LP reads the bot's activity with
    `get_order_events_by_wallet($maa_address, $query_id, $limit, $offset)` (placements, fills,
    cancels), and the rule/audit getters (`maa_get_instance`, `maa_get_rule`,
-   `maa_get_allowed_actions`, `maa_get_events`).
+   `maa_get_allowed_actions`, `maa_get_rule_actions`, `maa_get_events`).
 6. **Withdraw any time** — the LP signs `maa_withdraw($bridge, $amount)` (internal payout) or
    `maa_bridge_out($bridge, $amount, $recipient)` (off-ramp). The agent's commission is paid out
    of the gross on the way out; the owner receives the remainder. Withdrawals operate on the

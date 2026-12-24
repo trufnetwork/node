@@ -179,6 +179,18 @@ CREATE OR REPLACE ACTION maa_create_rule(
         ERROR('duplicate (namespace, action) in allow-list; each pair may appear at most once');
     }
 
+    -- Refuse the pairs maa_get_allowed_actions leaves out: a rule holds only what the wallet can run.
+    -- Keep this test and the one in maa_get_allowed_actions the same.
+    for $r in
+        SELECT u.ns, u.act
+        FROM UNNEST($namespaces, $actions) AS u(ns, act)
+        WHERE u.ns != 'main' OR lower(u.act) LIKE '%_transfer'
+        ORDER BY u.ns ASC, u.act ASC
+        LIMIT 1
+    {
+        ERROR('action cannot be allow-listed: ' || $r.ns || '.' || $r.act);
+    }
+
     -- Commitment computed ON-CHAIN from the rule terms (never trusted from a parameter). NO bridge param.
     $rules_hash BYTEA := tn_utils.compute_rules_hash(
         $fee_mode, $fee_bps, $fee_flat::text, $namespaces, $actions, $body_hashes
@@ -291,7 +303,37 @@ PUBLIC VIEW RETURNS TABLE(
     }
 };
 
+-- maa_get_allowed_actions: the actions a rule lets its wallets run. The maa_exec route tests membership
+-- in this list for both keys. Only the owner's maa_withdraw and maa_bridge_out need no entry.
+-- Left out, whatever the rule stored, are
+--   * every namespace but main: the others belong to extensions, such as the token bridges;
+--   * the per-bridge transfer actions <bridge>_transfer in main.
+-- <bridge>_bridge_tokens needs no test here: the token boundary refuses its bridge call for the agent.
+-- The route depends on this list, so keep both name tests as they are.
 CREATE OR REPLACE ACTION maa_get_allowed_actions($rule_id BYTEA)
+PUBLIC VIEW RETURNS TABLE(
+    namespace TEXT,
+    action TEXT,
+    body_hash TEXT
+) {
+    for $r in
+        SELECT
+            namespace,
+            action,
+            CASE WHEN body_hash IS NULL THEN NULL ELSE '0x' || encode(body_hash, 'hex') END AS bh
+        FROM maa_allowed_actions
+        WHERE rule_id = $rule_id
+          AND namespace = 'main'
+          AND lower(action) NOT LIKE '%_transfer'
+        ORDER BY namespace ASC, action ASC
+    {
+        RETURN NEXT $r.namespace, $r.action, $r.bh;
+    }
+};
+
+-- maa_get_rule_actions: the allow-list as the rule stored it, with the pairs maa_get_allowed_actions
+-- leaves out. rules_hash commits to this list, so recompute the hash from here.
+CREATE OR REPLACE ACTION maa_get_rule_actions($rule_id BYTEA)
 PUBLIC VIEW RETURNS TABLE(
     namespace TEXT,
     action TEXT,
