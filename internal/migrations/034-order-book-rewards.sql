@@ -37,8 +37,8 @@
  * - Can only be invoked internally (PRIVATE action)
  *
  * Distribution:
- * - At settlement, total fees divided equally across all sampled blocks
- * - Each participant receives: SUM(reward_per_block * reward_percent / 100)
+ * - At settlement, the LP part of the fees is split by each participant's share of
+ *   SUM(reward_percent) over all sampled blocks (see distribute_fees)
  * - Rows deleted after distribution to save storage
  *
  * Reward Percent:
