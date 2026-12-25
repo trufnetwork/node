@@ -47,7 +47,7 @@ CREATE OR REPLACE ACTION get_ordered_balances(
     }
 
     -- Enforce the hard cap of 50 (and a sane floor of 1).
-    if $limit IS NULL OR $limit < 1 {
+    if COALESCE($limit, 0) < 1 {
         $limit := 1;
     }
     if $limit > 50 {

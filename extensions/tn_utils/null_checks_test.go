@@ -77,8 +77,6 @@ var reviewedNullChecks = []nullCheck{
 	// The node always passes a height and a limit.
 	{"sample_all_active_lp_rewards", "$block IS NULL OR $block <= 0"},
 	{"sample_all_active_lp_rewards", "$market_limit IS NULL OR $market_limit <= 0"},
-	// The action only reads the ids of active markets.
-	{"get_active_markets_for_sampling", "$limit IS NULL OR $limit < 1"},
 
 	// The columns are NOT NULL.
 	{"update_settlement_config", "$schedule IS NULL OR $schedule = ''"},

@@ -381,7 +381,7 @@ PUBLIC VIEW RETURNS TABLE(
     rule_id TEXT,
     created_at INT8
 ) {
-    if $limit IS NULL OR $limit <= 0 { $limit := 100; }
+    if COALESCE($limit, 0) <= 0 { $limit := 100; }
     if $offset IS NULL OR $offset < 0 { $offset := 0; }
     -- Normalize $agent: accept with/without 0x prefix; require 40 hex chars (decode rejects non-hex digits).
     $agent_hex TEXT := LOWER($agent);
@@ -406,7 +406,7 @@ PUBLIC VIEW RETURNS TABLE(
     rule_id TEXT,
     created_at INT8
 ) {
-    if $limit IS NULL OR $limit <= 0 { $limit := 100; }
+    if COALESCE($limit, 0) <= 0 { $limit := 100; }
     if $offset IS NULL OR $offset < 0 { $offset := 0; }
     -- Normalize $owner: accept with/without 0x prefix; require 40 hex chars (decode rejects non-hex digits).
     $owner_hex TEXT := LOWER($owner);
@@ -434,7 +434,7 @@ PUBLIC VIEW RETURNS TABLE(
     unrestricted_addr TEXT,
     created_at INT8
 ) {
-    if $limit IS NULL OR $limit <= 0 { $limit := 100; }
+    if COALESCE($limit, 0) <= 0 { $limit := 100; }
     if $offset IS NULL OR $offset < 0 { $offset := 0; }
 
     for $r in
@@ -465,7 +465,7 @@ PUBLIC VIEW RETURNS TABLE(
     block_height INT8,
     block_timestamp INT8
 ) {
-    if $limit IS NULL OR $limit <= 0 { $limit := 100; }
+    if COALESCE($limit, 0) <= 0 { $limit := 100; }
     if $offset IS NULL OR $offset < 0 { $offset := 0; }
 
     for $r in

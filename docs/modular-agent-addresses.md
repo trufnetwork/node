@@ -166,7 +166,7 @@ rows. Migration `051-order-book-portfolio-by-wallet.sql` adds by-wallet versions
 get_order_events_by_wallet(
   $wallet_address TEXT,        -- the MAA address (with or without 0x)
   $query_id INT DEFAULT NULL,  -- NULL = all markets
-  $limit INT DEFAULT 100,
+  $limit INT DEFAULT 100,      -- at most 1000
   $offset INT DEFAULT 0
 ) -> (id, query_id, event_type, outcome, price, amount,
       wallet_address, counterparty_address, block_height, block_timestamp)

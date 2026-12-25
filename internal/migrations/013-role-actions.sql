@@ -256,7 +256,7 @@ CREATE OR REPLACE ACTION list_role_members(
     helper_assert_role_exists($owner, $role_name);
 
     -- Enforce sensible defaults and bounds for pagination
-    IF $limit IS NULL OR $limit <= 0 {
+    IF COALESCE($limit, 0) <= 0 {
         $limit := 100;
     }
     IF $offset IS NULL OR $offset < 0 {
