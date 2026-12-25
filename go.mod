@@ -2,6 +2,8 @@ module github.com/trufnetwork/node
 
 go 1.25.3
 
+toolchain go1.26.12
+
 require (
 	github.com/avast/retry-go/v4 v4.6.1
 	github.com/cockroachdb/apd/v3 v3.2.1

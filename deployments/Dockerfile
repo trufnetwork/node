@@ -1,4 +1,4 @@
-FROM golang:1.25.3-alpine3.21 AS build
+FROM golang:1.26.12-alpine3.24 AS build
 
 # Use buildx automatic platform args
 ARG TARGETOS=linux
