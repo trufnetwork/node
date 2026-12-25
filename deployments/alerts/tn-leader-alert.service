@@ -1,0 +1,10 @@
+[Unit]
+Description=Alert when a wallet other than the leader runs a leader-only action
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tn-leader-alert
+# A stuck run would block every later one, so it gets a time limit.
+TimeoutStartSec=4min
