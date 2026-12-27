@@ -47,6 +47,7 @@ services:
 
   indexer:
     restart: unless-stopped
+    mem_limit: 1g
     build:
       dockerfile: indexer.dockerfile
       context: .
