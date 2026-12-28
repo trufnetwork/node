@@ -2,6 +2,8 @@ services:
   # Caddy is an easy way for us to handle preflight requests to enable cors
   indexer-caddy:
     image: "caddy:latest"
+    restart: unless-stopped
+    mem_limit: 512m
     hostname: indexer-caddy
     ports:
       - "80:80"
@@ -20,8 +22,15 @@ services:
         tag: "{{.Name}}"
 
   indexer-postgres:
-    image: "postgres:latest"
+    # The version of the data on the server. A newer image does not start on it.
+    image: "postgres:17"
     restart: unless-stopped
+    # Most of a database's memory is file cache, which it gives back down to the
+    # reservation when the server runs short. The reservations here and in the
+    # two other compose files of this server fit it together with the limits of
+    # the containers without one.
+    mem_limit: 1g
+    mem_reservation: 640m
     hostname: indexer-postgres
     environment:
       - POSTGRES_HOST_AUTH_METHOD=trust
@@ -47,7 +56,7 @@ services:
 
   indexer:
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 512m
     build:
       dockerfile: indexer.dockerfile
       context: .
