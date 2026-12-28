@@ -4,6 +4,12 @@
     # log {
     #     output file /var/log/caddy/access.log
     # }
+    servers {
+        max_header_size 32KB
+        timeouts {
+            read_header 10s
+        }
+    }
 }
 
 :80 {

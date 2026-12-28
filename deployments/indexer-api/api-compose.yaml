@@ -11,6 +11,7 @@ services:
     container_name: indexer-api
     hostname: indexer-api
     restart: unless-stopped
+    mem_limit: 384m
     entrypoint: ["/app/kwil-indexer"]
     command: ["serve", "--listen-address", ":8090", "--networks", "/app/api/networks.json", "--credentials", "/app/api/credentials.json", "--metrics-address", ":9090"]
     volumes:
