@@ -1,0 +1,7 @@
+[Unit]
+Description=Put the default route back when it is gone
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tn-keep-default-route
+TimeoutStartSec=30
