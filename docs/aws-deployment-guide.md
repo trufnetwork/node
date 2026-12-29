@@ -520,7 +520,7 @@ sudo apt update && sudo apt upgrade -y
 **If using AMI deployment**:
 ```bash
 # Install a node release by its tag from https://github.com/trufnetwork/node/releases
-sudo tn-node-update v2.6.9
+sudo tn-node-update v2.6.10
 ```
 See [Updates](ami-deployment-guide.md#updates) in the AMI guide.
 
@@ -668,6 +668,7 @@ sudo systemctl restart kwild
 1. **Monitor your node**: Regularly check sync status
    - AMI deployment: `docker exec tn-node ./kwild admin status`
    - Manual setup: `kwild admin status`
+2. **Speed up reads**: To answer queries on deep composed streams faster, turn on `tn_cache` (see [Node Operator Guide](./node-operator-guide.md#cache-extension-tn_cache) or [AMI Deployment Guide](./ami-deployment-guide.md#cache-extension))
 
 ## Additional Resources
 

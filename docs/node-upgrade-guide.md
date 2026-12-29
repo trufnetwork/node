@@ -53,7 +53,7 @@ If you manage `kwild` with another init system or inside Docker Compose, use the
 
 ## 3. Install the Latest `kwild` Binary
 
-1. **Download** – grab the release you are installing from GitHub. `<VERSION>` is its version without the `v`, such as `2.6.9`:
+1. **Download** – grab the release you are installing from GitHub. `<VERSION>` is its version without the `v`, such as `2.6.10`:
    ```bash
    curl -L "https://github.com/trufnetwork/node/releases/download/v<VERSION>/tn_<VERSION>_linux_amd64.tar.gz" \
        -o kwild.tgz
@@ -86,15 +86,15 @@ If you manage `kwild` with another init system or inside Docker Compose, use the
    ```bash
    kwild version
    ```
-   `Version` is the TN release the binary was built from, and `Git commit` is the first 9 characters of its commit. A `v2.6.9` release binary prints, for example:
+   `Version` is the TN release the binary was built from, and `Git commit` is the first 9 characters of its commit. A `v2.6.10` release binary prints, for example:
    ```text
-    Version:	2.6.9
+    Version:	2.6.10
     Git commit:	<first 9 characters of the release commit>
     Built:		<commit time> (commit time)
-    Go version:	go1.25.3
+    Go version:	go1.26.12
     OS/Arch:	linux/amd64
    ```
-   `kwild --version` prints the same release (`kwild version 2.6.9`), and `kwild version --output json | jq -r .result.version` prints only `2.6.9`. A binary built with `task build` prints the `git describe` version of your clone instead, such as `2.6.8-4-g9e008683` for a clone 4 commits past `v2.6.8`.
+   `kwild --version` prints the same release (`kwild version 2.6.10`), and `kwild version --output json | jq -r .result.version` prints only `2.6.10`. A binary built with `task build` prints the `git describe` version of your clone instead, such as `2.6.8-4-g9e008683` for a clone 4 commits past `v2.6.8`.
 
    A binary that prints `0.10.1` (kwil-db's version) was built before TN releases carried their own version, as the v2.6.8 release was. Read its release from the release page or tarball you downloaded it from.
 
@@ -251,12 +251,12 @@ A required release changes how blocks run from the block its release page names.
    ```
 3. Install the release before the block:
    * **Binary** (for example with systemd): follow steps 1 to 5 above with the release's version.
-   * **Docker Compose**, as in the [Container Image Guide](container-image-guide.md): set `TN_NODE_TAG` in `.env` to the release tag, such as `v2.6.9`, then run:
+   * **Docker Compose**, as in the [Container Image Guide](container-image-guide.md): set `TN_NODE_TAG` in `.env` to the release tag, such as `v2.6.10`, then run:
      ```bash
      docker compose pull tn-node postgres-roles
      docker compose up -d
      ```
-   * **AMI**: run `sudo tn-node-update v2.6.9` with the release tag. See [Updates](ami-deployment-guide.md#updates) in the AMI guide. A node built from an older AMI, one with no `/opt/tn/ami-node-tag` file, has an update command that takes no tag; follow [Nodes From an Older AMI](ami-deployment-guide.md#nodes-from-an-older-ami) instead.
+   * **AMI**: run `sudo tn-node-update v2.6.10` with the release tag. See [Updates](ami-deployment-guide.md#updates) in the AMI guide. A node built from an older AMI, one with no `/opt/tn/ami-node-tag` file, has an update command that takes no tag; follow [Nodes From an Older AMI](ami-deployment-guide.md#nodes-from-an-older-ami) instead.
 4. Check that your node reports the release, as in [Check the version](#3-install-the-latest-kwild-binary), and that its height keeps advancing.
 
 ### If Your Node Stopped at a Block

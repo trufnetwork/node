@@ -17,16 +17,12 @@ This extension automatically polls for unsettled markets past their `settle_time
 
 ```toml
 [extensions.tn_settlement]
-enabled = true
-schedule = "*/5 * * * *"  # Every 5 minutes (cron format)
-max_markets_per_run = 10   # Limit markets processed per run
-retry_attempts = 3         # Max retries per market
-reload_interval_blocks = 100  # Check for config reload every N blocks
+reload_interval_blocks = "100"  # Check for config reload every N blocks
 ```
 
-### Dynamic Configuration (Optional Database Table)
+### Dynamic Configuration (Database Table)
 
-Create this table for runtime config changes:
+Whether the extension runs, its schedule and its limits are read from this table, which the migrations create:
 
 ```sql
 CREATE TABLE main.settlement_config (
@@ -153,17 +149,7 @@ go test -v -tags kwiltest ./extensions/tn_settlement/tests/ -run TestSettlement 
 
 ### Enable Extension
 
-Add to `kwild.toml`:
-```toml
-[extensions.tn_settlement]
-enabled = true
-schedule = "*/5 * * * *"
-```
-
-Then start node:
-```bash
-kwild start
-```
+The extension runs on the leader when `enabled` is `TRUE` in `main.settlement_config`. The `update_settlement_config` action changes the row.
 
 ## Dependencies
 

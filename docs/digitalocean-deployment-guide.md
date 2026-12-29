@@ -564,6 +564,7 @@ sudo systemctl restart kwild
 ## Next Steps
 
 1. **Monitor your node**: Regularly check sync status with `kwild admin status`
+2. **Speed up reads**: To answer queries on deep composed streams faster, turn on `tn_cache` (see [Node Operator Guide](./node-operator-guide.md#cache-extension-tn_cache))
 
 ## Additional Resources
 

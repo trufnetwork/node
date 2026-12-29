@@ -412,7 +412,7 @@ cd deployments/infra
 cdk --app 'go run ami-cdk.go' deploy \
   --context stage=dev \
   --context devPrefix=test-$(whoami) \
-  --context nodeTag=v2.6.8 \
+  --context nodeTag=v2.6.10 \
   --require-approval never
 ```
 
@@ -468,7 +468,7 @@ curl http://localhost:8000/  # MCP server (returns 404 - normal)
 
 ```bash
 # On AMI instances, install a node release by its tag
-sudo tn-node-update v2.6.9
+sudo tn-node-update v2.6.10
 ```
 
 ### AMI Architecture

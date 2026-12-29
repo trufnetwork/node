@@ -72,10 +72,10 @@ services:
 
 </details>
 
-Compose automatically loads variables from a `.env` file in the same directory. Set `TN_NODE_TAG` to the release you want to run, a tag from the [release page](https://github.com/trufnetwork/node/releases). The stack does not start without it. Each release image is tagged with and without the leading `v` (`v2.6.8` and `2.6.8`). Optionally pre-fill auto-setup values:
+Compose automatically loads variables from a `.env` file in the same directory. Set `TN_NODE_TAG` to the release you want to run, a tag from the [release page](https://github.com/trufnetwork/node/releases). The stack does not start without it. Each release image is tagged with and without the leading `v` (`v2.6.10` and `2.6.10`). Optionally pre-fill auto-setup values:
 
 ```dotenv
-TN_NODE_TAG=v2.6.8
+TN_NODE_TAG=v2.6.10
 SETUP_CHAIN_ID=truflation-dev
 # Leave empty to let the container derive the owner from the generated node key
 SETUP_DB_OWNER=

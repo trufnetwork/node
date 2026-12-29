@@ -2,70 +2,69 @@
 
 The TN_Cache extension provides a node-local caching layer for TRUF.NETWORK specific queries, optimizing expensive read operations without affecting network consensus.
 
-> **Note:** Keep this extension off for now. The next release changes how it works.
+> **Note:** Use this extension on v2.6.10 or later. Keep it off on older releases.
 
 ## Configuration
 
-Configure the extension in your node's `config.toml` file.
+Enable and configure the extension in your node's `config.toml` file. All values are strings.
 
 ```toml
 [extensions.tn_cache]
-# Enable or disable the extension. Keep it "false" for now.
-enabled = "false"
+# Enable or disable the extension.
+enabled = "true"
 
 # Optional: Schedule for re-resolving wildcards and IncludeChildren (default: daily at midnight)
-# Set to empty string to disable automatic re-resolution
 resolution_schedule = "0 0 * * *"  # Daily at midnight UTC (minute hour day month weekday)
 # resolution_schedule = "0 * * * *"  # Hourly (for rapidly changing environments)
-# resolution_schedule = ""            # Disable automatic resolution
 
 # Optional: Maximum block age to consider node synced (default: "1h")
 # Cache operations pause when node is syncing or block age exceeds this threshold
 max_block_age = "1h"   # Examples: "30m", "45s", "2h"
-# max_block_age = "-1"  # Disable sync checking
+# max_block_age = "-1s"  # Disable sync checking
 
-# Optional: Path to a CSV file containing streams to cache.
-# The path is relative to the node's root directory.
-streams_csv_file = "cache_streams.csv"
-
-# Optional: Stream definitions in JSON format.
-# Note: Either use 'streams_inline' OR 'streams_csv_file', not both.
+# The streams to cache, in JSON format. JSON has no comments; the fields are described below.
 streams_inline = '''
 [
   {
     "data_provider": "0x1234567890abcdef1234567890abcdef12345678",
     "stream_id": "st123456789012345678901234567890",
-    "cron_schedule": "0 * * * *",    # Hourly refresh (minute hour day month weekday)
-    "from": 1719849600,            # Optional: Only cache data after this timestamp
-    "base_time": 1700000000,       # Optional: Cache a specific base_time variant
-    "include_children": true       # Optional: Include children of composed streams (default: false)
+    "cron_schedule": "0 * * * *",
+    "from": 1719849600,
+    "base_time": 1700000000,
+    "include_children": true
   },
   {
     "data_provider": "0x9876543210fedcba9876543210fedcba98765432",
     "stream_id": "*",
-    "cron_schedule": "0 0 * * *",  # Daily at midnight
+    "cron_schedule": "0 0 * * *",
     "include_children": false
   }
 ]
 '''
+
+# Or the path of a CSV file with the streams, relative to the node's root directory.
+# Use either 'streams_inline' or 'streams_csv_file', not both.
+# streams_csv_file = "cache_streams.csv"
 ```
 
 ### Configuration Options
 
--   **`enabled`**: A boolean (`true` or `false`) to enable or disable the extension.
--   **`resolution_schedule`**: (Optional) A cron expression that defines when to re-resolve wildcards and IncludeChildren directives. Uses standard 5-field format: `minute hour day month weekday`. Default is `0 0 * * *` (daily at midnight UTC). Set to empty string to disable automatic re-resolution.
--   **`max_block_age`**: (Optional) Maximum age of the latest block to consider the node synced. Default is `"1h"`. Accepts duration strings like `"30m"`, `"45s"`, `"2h"`. Set to `"-1"` to disable sync checking. When the node is syncing or block age exceeds this threshold, cache refresh operations are paused.
+-   **`enabled`**: `"true"` or `"false"`, in quotes, to enable or disable the extension.
+-   **`resolution_schedule`**: (Optional) A cron expression that defines when to re-resolve wildcards and IncludeChildren directives. Uses standard 5-field format: `minute hour day month weekday`. Default is `0 0 * * *` (daily at midnight UTC). An empty string means the default.
+-   **`max_block_age`**: (Optional) Maximum age of the latest block to consider the node synced. Default is `"1h"`. Accepts duration strings like `"30m"`, `"45s"`, `"2h"`. Set to `"-1s"` to disable sync checking. When the node is syncing or block age exceeds this threshold, cache refresh operations are paused.
 -   **`streams_csv_file`**: (Optional) A path to a CSV file containing a list of streams to cache. The file must have columns for `data_provider`, `stream_id`, `cron_schedule`, and can optionally include `from`, `include_children`, and `base_time` columns.
 -   **`streams_inline`**: (Optional) A JSON-formatted string containing an array of stream objects to cache.
 
-**Note**: `streams_csv_file` and `streams_inline` are **mutually exclusive**. You must use either inline JSON or CSV file configuration, not both. The extension will error if both are provided.
+**Note**: `streams_csv_file` and `streams_inline` are **mutually exclusive**. You must use either inline JSON or CSV file configuration, not both. The node does not start if both are provided.
+
+**Note**: Name at least one stream. With the extension enabled and no stream configured, every query that sets `use_cache` to `true` fails with `cache database not initialized`.
 
 ### Stream Definition Fields
 
 Each stream, whether in the JSON string or CSV file, can have the following fields:
 
--   **`data_provider`**: (Required) The data provider's Ethereum address.
--   **`stream_id`**: (Required) The ID of the stream. You can use `*` as a wildcard to cache all streams for a given data provider.
+-   **`data_provider`**: (Required) The data provider's Ethereum address, in lowercase.
+-   **`stream_id`**: (Required) The ID of the stream. You can use `*` as a wildcard to cache all composed streams of a given data provider.
 -   **`cron_schedule`**: (Required) A cron expression using standard 5-field format (minute hour day month weekday, e.g., `0 * * * *` for hourly) that defines how often the cache should be refreshed. This field is required in both JSON and CSV configurations.
 -   **`from`**: (Optional) A Unix timestamp. If provided, the cache will only store data points with a timestamp greater than or equal to this value.
 -   **`base_time`**: (Optional) An integer override for cache shards. When present, the scheduler refreshes a dedicated `(data_provider, stream_id, base_time)` job so lookups with that base_time reuse cached computations. Leave blank (or `null`) to use the default behavior.
@@ -84,7 +83,7 @@ data_provider,stream_id,cron_schedule,from,include_children,base_time
 
 ### Configuration Validation
 
-The extension enforces that `streams_csv_file` and `streams_inline` are mutually exclusive. If both are provided, the extension will fail to start with a clear error message.
+The extension enforces that `streams_csv_file` and `streams_inline` are mutually exclusive. If both are provided, the node stops at startup with a clear error message.
 
 ## Features
 
@@ -256,10 +255,10 @@ The `tn_cache` extension accelerates **read-only** stream queries by storing res
 | **Shutdown / Disable** | Setting `enabled = "false"` and restarting cleans up the cache schema safely.  Cached data persists across restarts while enabled. |
 
 ### 3. Minimal Configuration Recap
-Set in `config.toml`:
+Enable in `config.toml`:
 ```toml
 [extensions.tn_cache]
-enabled = "false" # keep it off for now
+enabled = "true"
 # ONE of the blocks below
 # inline JSON
 streams_inline = '''[ { "data_provider":"0xabc...", "stream_id":"st123...", "cron_schedule":"0 * * * *" } ]'''
@@ -268,7 +267,7 @@ streams_inline = '''[ { "data_provider":"0xabc...", "stream_id":"st123...", "cro
 ```
 Optional fields:
 - `resolution_schedule` (cron, default `0 0 * * *`)
-- `max_block_age` (duration, default `1h`, set `-1` to disable sync-check)
+- `max_block_age` (duration, default `1h`, set `-1s` to disable sync-check)
 
 ### 4. Metrics & Telemetry
 `tn_cache` exposes OpenTelemetry metrics automatically **when Kwil telemetry is enabled**:
@@ -277,16 +276,17 @@ Optional fields:
 enable = true
 otlp_endpoint = "localhost:4318" # OTLP/HTTP collector (Grafana Agent, etc.)
 ```
-If the OTEL pipeline is unavailable, metrics fall back to **no-op**, incurring zero overhead (log entry: `OpenTelemetry not available, metrics disabled`).
+If the OTEL pipeline is unavailable, metrics fall back to **no-op**, incurring zero overhead.
 
 All metric names are prefixed **`tn_cache.`** (e.g., `tn_cache.hits`, `tn_cache.refresh.duration`). For the authoritative list, inspect your collector/Prometheus scrape or see `metrics.go` in the extension source. Typical categories track hits/misses, data age/volume served, refresh durations/errors, and stream discovery.
 
 ### 5. Troubleshooting Quick Reference
 | Symptom | Likely Cause / Fix |
 |---------|-------------------|
-| Startup fails: `configuration validation failed` | Invalid cron, duplicate `streams_inline` & `streams_csv_file`, malformed JSON.  Fix config, restart. |
-| No cache hits | Refresh not yet run or `from` timestamp ahead of data.  Check logs for `refreshing stream`, verify cron, time-range. |
-| Refresh skipped with reason `node is syncing` | Node still syncing or `max_block_age` too low.  Wait or set `max_block_age = "-1"`. |
+| Startup fails: `configuration processing failed` | Invalid cron, both `streams_inline` and `streams_csv_file`, malformed JSON (comments included), an address with uppercase letters.  Fix config, restart. |
+| Queries fail: `cache database not initialized` | Enabled without any stream.  Add one, or remove the section, then restart. |
+| No cache hits | Refresh not yet run or `from` timestamp ahead of data.  Check logs for `cached events`, verify cron, time-range. |
+| The log never says `cache scheduler started`, or cached data stops updating | Node still syncing or `max_block_age` too low.  Wait or set `max_block_age = "-1s"`. |
 | Metrics absent | Telemetry disabled or collector down.  Enable `[telemetry]` section and ensure OTLP endpoint reachable. |
 | High `refresh.duration` | Large datasets or slow DB.  Tune cron schedule, ensure PostgreSQL resources. |
 
