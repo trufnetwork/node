@@ -13,7 +13,12 @@
 #   TELEGRAM_TOPIC_ID                     topic (thread) in a forum chat, optional
 #   WATCH_URLS                            addresses to watch, label=url pairs split by spaces.
 #                                         An address must answer 200. For another
-#                                         answer write label:status=url
+#                                         answer write label:status=url. An
+#                                         answer with "stale":true has failed.
+#                                         With label@address=url that server is
+#                                         asked, whatever the name in the url leads
+#                                         to. It must answer within 5 seconds, not 20,
+#                                         and its certificate must last 10 days
 #   WATCH_FAILS                           failed runs in a row before a message, default 3
 #   REPEAT_MINUTES                        default 60
 # Without a token and a chat id, every message goes to the system journal only.
@@ -68,8 +73,8 @@ if [ "${#specs[@]}" -eq 0 ]; then
 	exit 0
 fi
 for spec in "${specs[@]}"; do
-	if ! [[ $spec =~ ^[A-Za-z0-9_.-]+(:[0-9]{3})?=https?:// ]]; then
-		echo "tn-url-alert: WATCH_URLS needs label=url or label:status=url, not ${spec}" >&2
+	if ! [[ $spec =~ ^[A-Za-z0-9_.-]+(:[0-9]{3})?(@[0-9.]+)?=https?:// ]]; then
+		echo "tn-url-alert: WATCH_URLS needs label=url, label:status=url or label@address=url, not ${spec}" >&2
 		exit 2
 	fi
 done
@@ -93,13 +98,25 @@ fi
 
 : >"$state.tmp"
 for spec in "${specs[@]}"; do
-	label=${spec%%=*} url=${spec#*=} want=200
+	label=${spec%%=*} url=${spec#*=} want=200 limit=20 address="" server=()
+	if [[ $label == *@* ]]; then
+		address=${label##*@} label=${label%@*} limit=5
+		server=(--connect-to "::${address}:")
+	fi
 	if [[ $label == *:* ]]; then
 		want=${label##*:} label=${label%%:*}
 	fi
 	read -r fails since alerted_at recovery <<<"${saved[$spec]:-0 0 0 0}"
 
-	got=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$url") || got=000
+	got=$(curl -s -m "$limit" ${server[@]+"${server[@]}"} -w '\n%{http_code}' "$url") || got=000
+	[[ $got == *'"stale":true'* ]] && got=old || got=${got##*$'\n'}
+	# A renewal that keeps failing shows here before the certificate ends.
+	if [ "$got" = "$want" ] && [ -n "$address" ] && [[ $url == https://* ]]; then
+		host=${url#https://} host=${host%%/*}
+		[[ $host == *:* ]] || host+=:443
+		timeout 20 openssl s_client -connect "$address:${host##*:}" -servername "${host%:*}" 2>/dev/null </dev/null |
+			openssl x509 -noout -checkend 864000 >/dev/null 2>&1 || got=cert
+	fi
 	if [ "$got" = "$want" ]; then
 		if [ "$alerted_at" -gt 0 ]; then
 			recovery=$(((now - since) / 60))
@@ -112,7 +129,11 @@ for spec in "${specs[@]}"; do
 		if [ "$fails" -ge "$WATCH_FAILS" ] &&
 			{ [ "$alerted_at" -eq 0 ] || [ $(((now - alerted_at) / 60)) -ge "$REPEAT_MINUTES" ]; }; then
 			why="It answers HTTP ${got} instead of ${want}."
-			[ "$got" != 000 ] || why="It does not answer."
+			case $got in
+			000) why="It does not answer." ;;
+			old) why="It answers with old data." ;;
+			cert) why="Its certificate ends within 10 days." ;;
+			esac
 			if send "${label} DOWN: ${fails} checks in a row failed since $(hhmm "$since") UTC. ${why}"; then
 				alerted_at=$now recovery=0
 			else

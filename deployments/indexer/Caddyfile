@@ -12,7 +12,10 @@
     }
 }
 
+# /v0, called by API Gateway through a name that can move to the standby
+# (../indexer-standby). Only a new connection follows the name.
 :80 {
+    header Connection close
     reverse_proxy http://indexer:1337 {
         header_down Access-Control-Allow-Origin "*"
         header_down Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
@@ -27,5 +30,33 @@
         header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
         header Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization"
         respond 200
+    }
+}
+
+# The v1 API (../indexer-api), called directly.
+api.trufscan.io {
+    # Let's Encrypt asks the server that the name leads to. Each server passes a
+    # question about the other one's order on, so both keep a certificate.
+    tls {
+        issuer acme {
+            disable_tlsalpn_challenge
+        }
+    }
+    handle /.well-known/acme-challenge/* {
+        reverse_proxy 172.31.7.80:80
+    }
+    # A failed answer closes the connection. The next call then looks the name up
+    # again and follows it when it has moved.
+    handle {
+        reverse_proxy indexer-api:8090 {
+            @failed status 5xx
+            handle_response @failed {
+                header Connection close
+                copy_response
+            }
+        }
+    }
+    handle_errors {
+        header Connection close
     }
 }

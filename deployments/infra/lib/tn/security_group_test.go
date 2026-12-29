@@ -141,11 +141,12 @@ func TestProdRPCPortLimitedByCdkJSON(t *testing.T) {
 	cdkJSON.Context["stackSuffix"] = "prod"
 
 	// Both gateways, the indexer and the data ingestor, each by its public and
-	// its private address.
+	// its private address. The indexer standby reads by the private one only.
 	want := append([]rule{
 		{8484, "172.31.10.39/32", "Allow requests to the TN RPC port from the data ingestor."},
 		{8484, "172.31.34.135/32", "Allow requests to the TN RPC port from the testnet gateway."},
 		{8484, "172.31.7.71/32", "Allow requests to the TN RPC port from the indexer."},
+		{8484, "172.31.7.80/32", "Allow requests to the TN RPC port from the indexer standby."},
 		{8484, "172.31.8.217/32", "Allow requests to the TN RPC port from the mainnet gateway."},
 		{8484, "18.220.142.158/32", "Allow requests to the TN RPC port from the mainnet gateway."},
 		{8484, "3.12.225.104/32", "Allow requests to the TN RPC port from the testnet gateway."},

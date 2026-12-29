@@ -106,9 +106,8 @@ func NewIndexerInstance(scope constructs.Construct, input NewIndexerInstanceInpu
 		jsii.String("Allow ssh."),
 		jsii.Bool(false))
 
-	// https: the v1 API (api.trufscan.io) gets TLS from a Caddy site set up on the
-	// host, not from the fronting, so the API sees each visitor's address. The
-	// Caddyfile shipped in deployments/indexer serves :80 only.
+	// https: the v1 API (api.trufscan.io) gets TLS from Caddy on the host, not from
+	// the fronting, so the API sees each visitor's address.
 	instanceSG.AddIngressRule(
 		awsec2.Peer_AnyIpv4(),
 		awsec2.Port_Tcp(jsii.Number(443)),

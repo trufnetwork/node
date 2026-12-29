@@ -1,0 +1,18 @@
+{
+  "networks": [
+    {
+      "id": "mainnet",
+      "tn_chain_id": "tn-v2.1",
+      "gateway": "http://172.31.6.128:8484",
+      "indexer_database": "{{ssm:mainnet/indexer_database}}",
+      "product_database": "{{ssm:mainnet/product_database}}",
+      "l1_chain_id": 1,
+      "l1_rpc": "{{ssm:mainnet/l1_rpc}}",
+      "bridge_contracts": [
+        {"alias": "eth_truf", "address": "0x5e4d32d5072a2cf94e4a20cd715e1aa76cd52e43", "start_block": 24877753},
+        {"alias": "eth_usdc", "address": "0x67f087bc88e36721919a4531b83c62c5022ca810", "start_block": 24942021}
+      ],
+      "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health"]
+    }
+  ]
+}

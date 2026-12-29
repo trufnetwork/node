@@ -1,0 +1,63 @@
+# Caddy on the standby. It differs from ../indexer/Caddyfile in three places: the
+# header X-Indexer, the address of the other server (here the main one), and
+# /testnet/*, which only the main server has.
+{
+    servers {
+        max_header_size 32KB
+        timeouts {
+            read_header 10s
+        }
+    }
+}
+
+:80 {
+    header Connection close
+    header X-Indexer standby
+    reverse_proxy http://indexer:1337 {
+        header_down Access-Control-Allow-Origin "*"
+        header_down Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+        header_down Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+    }
+
+    @options {
+        method OPTIONS
+    }
+    handle @options {
+        header Access-Control-Allow-Origin "*"
+        header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+        header Access-Control-Allow-Headers "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+        respond 200
+    }
+}
+
+api.trufscan.io {
+    header X-Indexer standby
+    tls {
+        issuer acme {
+            disable_tlsalpn_challenge
+        }
+    }
+    handle /.well-known/acme-challenge/* {
+        reverse_proxy 172.31.7.71:80
+    }
+    handle /testnet/* {
+        reverse_proxy https://172.31.7.71 {
+            header_up Host api.trufscan.io
+            transport http {
+                tls_server_name api.trufscan.io
+            }
+        }
+    }
+    handle {
+        reverse_proxy indexer-api:8090 {
+            @failed status 5xx
+            handle_response @failed {
+                header Connection close
+                copy_response
+            }
+        }
+    }
+    handle_errors {
+        header Connection close
+    }
+}

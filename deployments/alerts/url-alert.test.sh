@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Tests url-alert.sh against a local fake: one HTTP server answers /<target>
-# with the status in $tmp/status/<target> (no file: it closes the connection
-# without an answer) and records each Telegram sendMessage text. logger is a
-# fake too. Needs bash, python3 and curl.
+# with the status in $tmp/status/<target>, and the text after it if there is one
+# (no file: it closes the connection without an answer), and records each
+# Telegram sendMessage text. The same server answers HTTPS on two more ports,
+# with a certificate for api.test that lasts 30 days and one that lasts 5. logger
+# is a fake too. Needs bash, python3, curl and openssl.
 #
 # Usage: ./url-alert.test.sh
 set -euo pipefail
@@ -11,21 +13,29 @@ script=$(cd "$(dirname "$0")" && pwd)/url-alert.sh
 tmp=$(mktemp -d)
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/status"
+for days in 30 5; do
+	openssl req -x509 -newkey rsa:2048 -nodes -days "$days" -subj /CN=api.test -addext subjectAltName=DNS:api.test \
+		-keyout "$tmp/$days.key" -out "$tmp/$days.crt" 2>/dev/null
+done
+cat "$tmp/30.crt" "$tmp/5.crt" >"$tmp/ca.crt"
 
 exec 3< <(exec python3 -I - "$tmp" <<'EOF'
-import http.server, os, sys, urllib.parse
+import http.server, os, ssl, sys, threading, time, urllib.parse
 d = sys.argv[1]
 class Fake(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
-    def reply(self, code):
-        self.send_response(code)
-        self.send_header('content-length', '0')
+    def reply(self, code, body=''):
+        self.send_response(int(code))
+        self.send_header('content-length', str(len(body)))
         self.end_headers()
+        self.wfile.write(body.encode())
     def do_GET(self):
+        if self.path == '/slow':
+            time.sleep(6)
         try:
             with open(os.path.join(d, 'status', urllib.parse.urlsplit(self.path).path.strip('/'))) as f:
-                self.reply(int(f.read()))
+                self.reply(*f.read().strip().split(' ', 1))
         except (OSError, ValueError):
             self.close_connection = True
     def do_POST(self):
@@ -38,13 +48,18 @@ class Fake(http.server.BaseHTTPRequestHandler):
         with open(os.path.join(d, 'where'), 'w') as f:
             f.write(form['chat_id'][0] + ' ' + form.get('message_thread_id', ['-'])[0] + '\n')
         self.reply(200)
-server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Fake)
-print(server.server_address[1], flush=True)
-server.serve_forever()
+servers = [http.server.ThreadingHTTPServer(('127.0.0.1', 0), Fake) for _ in range(3)]
+for server, days in zip(servers[1:], ('30', '5')):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(os.path.join(d, days + '.crt'), os.path.join(d, days + '.key'))
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+print(*(server.server_address[1] for server in servers), flush=True)
+servers[0].serve_forever()
 EOF
 )
 server=$!
-read -r port <&3
+read -r port tls30 tls5 <&3
 web=http://127.0.0.1:$port
 
 cat >"$tmp/bin/logger" <<'EOF'
@@ -81,7 +96,7 @@ at() {
 	: >"$tmp/journal"
 	status=0
 	PATH="$tmp/bin:$PATH" FAKE_DIR=$tmp TN_ALERT_ENV="$case_dir/env" TN_ALERT_STATE="$case_dir/state" \
-		TN_ALERT_NOW=$((t0 + minute * 60)) TELEGRAM_API=$web \
+		TN_ALERT_NOW=$((t0 + minute * 60)) TELEGRAM_API=$web CURL_CA_BUNDLE=$tmp/ca.crt \
 		bash "$script" ${run_args[@]+"${run_args[@]}"} >/dev/null 2>&1 || status=$?
 }
 
@@ -130,6 +145,23 @@ echo "# an address that should answer 401"
 new_case "WATCH_URLS='v1:401=$web/v1'" WATCH_FAILS=1
 at 0 v1=401; sent "401 is the good answer"
 at 2 v1=200; sent "200 is not" "v1 DOWN: 1 checks in a row failed since 09:02 UTC. It answers HTTP 200 instead of 401."
+
+echo "# old data"
+new_case "WATCH_URLS='v0=$web/v0'" WATCH_FAILS=1
+at 0 v0='200 {"stale":false}'; sent "fresh data"
+at 2 v0='200 {"stale":true}'; sent "old data" "v0 DOWN: 1 checks in a row failed since 09:02 UTC. It answers with old data."
+
+echo "# one server asked by its address, whatever the name leads to"
+new_case "WATCH_URLS='v1:401@127.0.0.1=https://api.test:$tls30/v1'" WATCH_FAILS=1
+at 0 v1=401; sent "it answers for the name"
+at 2 v1=-; sent "it does not" "v1 DOWN: 1 checks in a row failed since 09:02 UTC. It does not answer."
+new_case "WATCH_URLS='v1:401@127.0.0.1=https://api.test:$tls5/v1'" WATCH_FAILS=1
+at 0 v1=401; sent "a certificate for 5 more days" "v1 DOWN: 1 checks in a row failed since 09:00 UTC. Its certificate ends within 10 days."
+new_case "WATCH_URLS='v1@127.0.0.1=https://other.test:$tls30/v1'" WATCH_FAILS=1
+at 0 v1=200; sent "a certificate for another name" "v1 DOWN: 1 checks in a row failed since 09:00 UTC. It does not answer."
+
+new_case "WATCH_URLS='name=$web/slow server@127.0.0.1=$web/slow'" WATCH_FAILS=1
+at 0 slow=200; sent "6 seconds are too slow for one server" "server DOWN: 1 checks in a row failed since 09:00 UTC. It does not answer."
 
 echo "# Telegram is down too"
 new_case "WATCH_URLS='v0=$web/v0'"

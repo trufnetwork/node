@@ -12,6 +12,8 @@ services:
       - type: bind
         source: ./Caddyfile
         target: /etc/caddy/Caddyfile
+      # The certificate stays when the container is recreated.
+      - ./caddy-data:/data
     networks:
       - tn-network
     logging:
@@ -63,6 +65,8 @@ services:
     environment:
       NODE_RPC_ENDPOINT: ${NODE_RPC_ENDPOINT:?NODE_RPC_ENDPOINT is required}
       INDEXER_PG_CONN: "postgresql://postgres:postgres@indexer-postgres:5432/indexer?sslmode=disable"
+      # Copies the node's fee records.
+      FEE_SYNC: "true"
     ports:
       - "1337:1337"
     networks:

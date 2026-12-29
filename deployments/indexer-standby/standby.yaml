@@ -1,0 +1,9 @@
+# Added to ../indexer/indexer-compose.yaml on the standby (COMPOSE_FILE in .env).
+# The Docker network gets the range it has on the main server, because
+# trusted_proxies in ../indexer-api/credentials.json names it. With another range
+# all visitors of /v1 count as one address and share one rate limit.
+networks:
+  tn-network:
+    ipam:
+      config:
+        - subnet: 192.168.112.0/20

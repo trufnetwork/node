@@ -123,6 +123,10 @@ Keep the list to ten addresses. A run is stopped after 4 minutes, and an address
 
 An address must answer HTTP 200 within 20 seconds. For another answer, put the status after the label. `/v1` needs an API key and answers 401 without one, so `indexer-v1:401` shows that it is running without a key in this file. It does not show that `/v1` reaches its database. The `/v0` address of the same network shows whether that database answers.
 
+An answer that holds `"stale":true` counts as failed. The indexer's `/v0/prediction-market/open-interest` says so when its data is more than 15 minutes old.
+
+Where a name can lead to one of two servers, watch each server by its own address: `standby-v1:401@203.0.113.10=https://api.example.com/mainnet/v1/chain/blocks` asks 203.0.113.10 for that name. That server must answer within 5 seconds, because a switch between the two gives up early too. The message also goes out 10 days before the certificate of that server ends.
+
 Use the public address. Inside the same AWS network, a server's `ec2-...` name leads to its private address, and a check through it misses an outage that only cuts the server off from the internet.
 
 To check that a message arrives, add an address that does not exist, such as `test=https://indexer.example.com/no-such-page`, and remove it after the message.
@@ -189,7 +193,7 @@ No restart is needed. The next timer run reads the file.
 | `INDEXER_DB` | empty | The indexer's PostgreSQL database, as a `psql` connection string without the password. Set it to turn `tn-leader-alert` on |
 | `INDEXER_DB_PASSWORD` | empty | Password of the database user |
 | `LEADER_SENDERS` | empty | More sender ids that belong to the leader, in hex and separated by spaces, such as the leader key's address |
-| `WATCH_URLS` | empty | Addresses for `tn-url-alert`, as `label=url` pairs separated by spaces, or `label:status=url` for an answer other than 200 |
+| `WATCH_URLS` | empty | Addresses for `tn-url-alert`, as `label=url` pairs separated by spaces, `label:status=url` for an answer other than 200, or `label@address=url` to ask one server |
 | `WATCH_FAILS` | `3` | Failed checks in a row before the first message about an address |
 | `STALL_MINUTES` | `10` | Minutes without a new block before the first alert, for the node, for the network and for `tn-leader-alert` |
 | `REPEAT_MINUTES` | `60` | Minutes between repeats while a stall or an outage lasts |

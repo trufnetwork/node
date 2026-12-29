@@ -70,6 +70,7 @@
         "172.31.34.135/32": "testnet gateway",
         "52.15.66.172/32": "indexer",
         "172.31.7.71/32": "indexer",
+        "172.31.7.80/32": "indexer standby",
         "3.144.3.105/32": "data ingestor",
         "172.31.10.39/32": "data ingestor"
       }
