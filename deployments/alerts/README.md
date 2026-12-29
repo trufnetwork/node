@@ -1,6 +1,6 @@
 # Node alerts
 
-Three small alerts send Telegram messages. They read the same settings file and run every 5 minutes from a systemd timer. `tn-pg-alert` and `tn-node-alert` run on each node. `tn-node-alert` can also watch the whole network, from a node or from a host that runs no node. `tn-leader-alert` reads the database of the network's indexer and stays off until it is given one.
+Four small alerts send Telegram messages. They read the same settings file and run every few minutes from a systemd timer. `tn-pg-alert` and `tn-node-alert` run on each node. `tn-node-alert` can also watch the whole network, from a node or from a host that runs no node. `tn-leader-alert` reads the database of the network's indexer and stays off until it is given one. `tn-url-alert` watches web addresses, such as the indexer's API, and stays off until it is given some.
 
 ## tn-pg-alert: Postgres runs a program
 
@@ -102,6 +102,29 @@ The indexer has one row for each transaction in a block, with the name of the ac
 
 The script holds the list of leader-only actions. When a migration adds one, add it there. The test compares the list with the migrations.
 
+## tn-url-alert: an API stops answering
+
+`tn-url-alert` calls a list of web addresses every 2 minutes. When three calls in a row fail for an address, a message goes out. It repeats every `REPEAT_MINUTES` while the address keeps failing, and one more message says when it answers again. For example:
+
+```text
+indexer-v0 DOWN: 3 checks in a row failed since 09:00 UTC. It answers HTTP 503 instead of 200.
+indexer-v0 OK: it answers again, after 41 min.
+```
+
+Run it on a host other than the one it watches. Alerts that run on the same server stop together with it. These messages always go to the chat and the journal, whatever `NODE_ALERTS` says.
+
+Add the addresses to `/etc/tn-alert/telegram.env`, as `label=url` pairs separated by spaces:
+
+```bash
+WATCH_URLS='indexer-v0=https://indexer.example.com/v0/chain/blocks?limit=1 indexer-v1:401=https://api.example.com/mainnet/v1/chain/blocks'
+```
+
+An address must answer HTTP 200 within 20 seconds. For another answer, put the status after the label. `/v1` needs an API key and answers 401 without one, so `indexer-v1:401` shows that it is running without a key in this file. It does not show that `/v1` reaches its database. The `/v0` address of the same network shows whether that database answers.
+
+Use the public address. Inside the same AWS network, a server's `ec2-...` name leads to its private address, and a check through it misses an outage that only cuts the server off from the internet.
+
+To check that a message arrives, add an address that does not exist, such as `test=https://indexer.example.com/no-such-page`, and remove it after the message.
+
 ## A chat shared with other teams
 
 When other teams read the chat too, let it hear only about network outages:
@@ -116,7 +139,7 @@ When other teams read the chat too, let it hear only about network outages:
    ```
 
    The host must reach every address in `NODE_RPCS`. It runs no Postgres, so turn its `tn-pg-alert` off: `sudo systemctl disable --now tn-pg-alert.timer`
-2. On each node, add `NODE_ALERTS=journal`. `tn-pg-alert` on the node still sends to the chat.
+2. On each node, add `NODE_ALERTS=journal`. `tn-pg-alert` and `tn-url-alert` on the node still send to the chat.
 
 ## Install on a node
 
@@ -127,7 +150,7 @@ cd deployments/alerts
 sudo ./install.sh
 ```
 
-The script installs `tn-pg-alert`, `tn-node-alert` and `tn-leader-alert` in `/usr/local/bin`, their services and timers, and an empty settings file `/etc/tn-alert/telegram.env` (mode 600). Until the token is set, alerts go to the system journal only (`journalctl -t tn-pg-alert -t tn-node-alert -t tn-leader-alert`).
+The script installs `tn-pg-alert`, `tn-node-alert`, `tn-leader-alert` and `tn-url-alert` in `/usr/local/bin`, their services and timers, and an empty settings file `/etc/tn-alert/telegram.env` (mode 600). Until the token is set, alerts go to the system journal only (`journalctl -t tn-pg-alert -t tn-node-alert -t tn-leader-alert -t tn-url-alert`).
 
 ## Set the Telegram token
 
@@ -142,7 +165,7 @@ The script installs `tn-pg-alert`, `tn-node-alert` and `tn-leader-alert` in `/us
    TELEGRAM_TOPIC_ID=42
    ```
 
-4. Check that messages arrive: `sudo tn-pg-alert --test` and `sudo tn-node-alert --test`, and `sudo tn-leader-alert --test` where `INDEXER_DB` is set. The test message goes to the chat even with `NODE_ALERTS=journal`.
+4. Check that messages arrive: `sudo tn-pg-alert --test`, `sudo tn-node-alert --test`, `sudo tn-leader-alert --test` where `INDEXER_DB` is set, and `sudo tn-url-alert --test` where `WATCH_URLS` is set. The test message goes to the chat even with `NODE_ALERTS=journal`.
 
 No restart is needed. The next timer run reads the file.
 
@@ -164,6 +187,8 @@ No restart is needed. The next timer run reads the file.
 | `INDEXER_DB` | empty | The indexer's PostgreSQL database, as a `psql` connection string without the password. Set it to turn `tn-leader-alert` on |
 | `INDEXER_DB_PASSWORD` | empty | Password of the database user |
 | `LEADER_SENDERS` | empty | More sender ids that belong to the leader, in hex and separated by spaces, such as the leader key's address |
+| `WATCH_URLS` | empty | Addresses for `tn-url-alert`, as `label=url` pairs separated by spaces, or `label:status=url` for an answer other than 200 |
+| `WATCH_FAILS` | `3` | Failed checks in a row before the first message about an address |
 | `STALL_MINUTES` | `10` | Minutes without a new block before the first alert, for the node, for the network and for `tn-leader-alert` |
 | `REPEAT_MINUTES` | `60` | Minutes between repeats while a stall or an outage lasts |
 
@@ -172,3 +197,5 @@ No restart is needed. The next timer run reads the file.
 `./node-health-alert.test.sh` runs the script against a local fake RPC server and a fake Telegram. It needs bash, python3 and curl.
 
 `./leader-action-alert.test.sh` does the same for `tn-leader-alert` with a fake `psql`. With `PG_TEST_CONTAINER` set to the name of a running Postgres container, it also runs the SQL there.
+
+`./url-alert.test.sh` does the same for `tn-url-alert` with a fake web server.
