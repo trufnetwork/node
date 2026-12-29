@@ -119,6 +119,8 @@ Add the addresses to `/etc/tn-alert/telegram.env`, as `label=url` pairs separate
 WATCH_URLS='indexer-v0=https://indexer.example.com/v0/chain/blocks?limit=1 indexer-v1:401=https://api.example.com/mainnet/v1/chain/blocks'
 ```
 
+Keep the list to ten addresses. A run is stopped after 4 minutes, and an address that hangs takes 20 seconds of it.
+
 An address must answer HTTP 200 within 20 seconds. For another answer, put the status after the label. `/v1` needs an API key and answers 401 without one, so `indexer-v1:401` shows that it is running without a key in this file. It does not show that `/v1` reaches its database. The `/v0` address of the same network shows whether that database answers.
 
 Use the public address. Inside the same AWS network, a server's `ec2-...` name leads to its private address, and a check through it misses an outage that only cuts the server off from the internet.
