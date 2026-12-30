@@ -83,7 +83,7 @@ The message goes out once per release. `release.yaml` reads the release's assets
 A failed post does not fail the release; the run shows a warning. To see the message, or to post it by hand, run the script with the tag, the release page URL and the notes:
 
 ```bash
-scripts/release/announce-telegram.sh --dry-run v2.6.9 https://github.com/trufnetwork/node/releases/tag/v2.6.9 < notes.md
+scripts/release/announce-telegram.sh --dry-run v2.6.10 https://github.com/trufnetwork/node/releases/tag/v2.6.10 < notes.md
 ```
 
 Without `--dry-run`, it posts the message to the chat in `TELEGRAM_CHAT_ID`, in the topic in `TELEGRAM_TOPIC_ID` when that is set, with the bot in `TELEGRAM_BOT_TOKEN`. Without the token or the chat id, as in a fork, it posts nothing and exits without an error. It refuses notes that `check-upgrade-line.sh` refuses.

@@ -150,7 +150,7 @@ restarts and the run starts over. Each table is also swapped in under an
 `ACCESS EXCLUSIVE` lock, and `pg_repack` cancels the sessions that hold it up.
 On a node where `tn_vacuum` is enabled, confirm that its biggest table copies
 well within that limit before you run the script. If it might not, set
-`enabled = false` under `[extensions.tn_vacuum]` and restart `kwild` first: the
+`enabled = "false"` under `[extensions.tn_vacuum]` and restart `kwild` first: the
 extension reads its settings only when the node starts.
 
 ### High Memory Usage

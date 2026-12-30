@@ -139,11 +139,11 @@ You have two options to get the `kwild` binary.
 
     ```bash
     # Example for Linux:
-    # tar -xzf tn_2.0.1_linux_amd64.tar.gz
+    # tar -xzf tn_2.6.10_linux_amd64.tar.gz
     # sudo mv kwild /usr/local/bin/
 
     # Example for macOS Intel:
-    # tar -xzf tn_2.0.1_darwin_amd64.tar.gz
+    # tar -xzf tn_2.6.10_darwin_amd64.tar.gz
     # sudo mv kwild /usr/local/bin/
     ```
 
@@ -482,11 +482,38 @@ kwild admin status
 
 ### Cache Extension (tn_cache)
 
-The `tn_cache` extension stores the results of expensive stream queries on your node. It is off by default.
+The `tn_cache` extension stores the results of expensive stream queries on your node, so that deep composed streams are faster to read. It is off by default and affects only your node.
 
-> **Note:** Keep this extension off for now. The next release changes how it works, and this section will then say how to turn it on.
+> **Note:** Use it on v2.6.10 or later. Keep it off on older releases.
 
-If you turned it on, remove the whole `[extensions.tn_cache]` section from `config.toml` and restart `kwild`.
+**Quick enable**
+
+Add this section to `config.toml`, with the streams you want to cache. Write addresses in lowercase. This example refreshes the AI Index and its child streams every hour:
+
+```toml
+[extensions.tn_cache]
+enabled = "true"
+streams_inline = '''
+[
+  {
+    "data_provider": "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
+    "stream_id": "stai0000000000000000000000000000",
+    "cron_schedule": "0 * * * *",
+    "include_children": true
+  }
+]
+'''
+```
+
+After editing `config.toml`, restart `kwild` for the change to take effect. Once the node is synced and the first refresh is done, its log says `cache scheduler started`.
+
+A query uses the cache only when it sets `use_cache` to `true`, and its answer is then as old as the last refresh. A query that sets `frozen_at` is always computed, and so is an index query with a `base_time` you did not configure.
+
+To turn the cache off, remove the whole `[extensions.tn_cache]` section and restart `kwild`.
+
+For all options, metrics and troubleshooting, see the full documentation:
+
+[extensions/tn_cache/README.md](../extensions/tn_cache/README.md)
 
 ### Vacuum Extension (tn_vacuum)
 
@@ -500,8 +527,8 @@ The `tn_vacuum` extension provides **automated database maintenance** through pe
 
 ```toml
 [extensions.tn_vacuum]
-enabled = true
-block_interval = 50000  # runs vacuum every 50k blocks
+enabled = "true"
+block_interval = "50000"  # runs vacuum every 50k blocks
 ```
 
 After editing `config.toml`, restart `kwild` for the change to take effect.
@@ -943,7 +970,7 @@ Sometimes you may need to reset your node to sync from a specific point or recov
    sudo mv .build/kwild /usr/local/bin/kwild
    sudo chmod +x /usr/local/bin/kwild
    
-   # Verify version: "Version:" shows the TN release, for example 2.6.9
+   # Verify version: "Version:" shows the TN release, for example 2.6.10
    kwild version
    ```
 

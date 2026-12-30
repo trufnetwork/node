@@ -162,21 +162,46 @@ curl -s http://<your-instance-public-ip>:8000/sse
 
 ### Cache Extension
 
-The `tn_cache` extension stores the results of expensive stream queries on your node. It is off by default.
+The `tn_cache` extension stores the results of expensive stream queries on your node, so that deep composed streams are faster to read. It is off by default and affects only your node.
 
-> **Note:** Keep this extension off for now. The next release changes how it works, and this section will then say how to turn it on.
+> **Note:** Use it on v2.6.10 or later. Keep it off on older releases.
 
-If you turned it on, open the config file in the container:
-
+1. **Open the config file**:
 ```bash
-docker exec -it tn-node vi /root/.kwild/config.toml
+sudo vi /opt/tn/tn-data/config.toml
 ```
 
-Remove the whole `[extensions.tn_cache]` section, then restart the node:
+2. **Add this section** at the end, with the streams you want to cache. Write addresses in lowercase. This example refreshes the AI Index and its child streams every hour:
+```toml
+[extensions.tn_cache]
+enabled = "true"
+streams_inline = '''
+[
+  {
+    "data_provider": "0x4710a8d8f0d845da110086812a32de6d90d7ff5c",
+    "stream_id": "stai0000000000000000000000000000",
+    "cron_schedule": "0 * * * *",
+    "include_children": true
+  }
+]
+'''
+```
 
+3. **Restart the node**:
 ```bash
 sudo systemctl restart tn-node
 ```
+
+4. **Check the log.** Once the node is synced and the first refresh is done, it says `cache scheduler started`:
+```bash
+docker logs tn-node 2>&1 | grep -i cache
+```
+
+A query uses the cache only when it sets `use_cache` to `true`, and its answer is then as old as the last refresh. A query that sets `frozen_at` is always computed, and so is an index query with a `base_time` you did not configure.
+
+To turn the cache off, remove the whole `[extensions.tn_cache]` section and restart the node.
+
+For all options, metrics and troubleshooting, see [extensions/tn_cache/README.md](../extensions/tn_cache/README.md).
 
 ### Become a Validator
 
@@ -233,8 +258,8 @@ sudo systemctl status tn-node
 The node runs the release in `TN_NODE_TAG` in `/opt/tn/.env`. A new node runs the release the AMI was built with. To install another release, pass its tag from the [release page](https://github.com/trufnetwork/node/releases):
 
 ```bash
-# Run release v2.6.9: set TN_NODE_TAG, pull the image and recreate the node containers
-sudo tn-node-update v2.6.9
+# Run release v2.6.10: set TN_NODE_TAG, pull the image and recreate the node containers
+sudo tn-node-update v2.6.10
 
 # Without a tag, pull the release the node runs now
 sudo tn-node-update
@@ -258,10 +283,10 @@ An AMI built before `tn-node-update` took a tag has no `/opt/tn/ami-node-tag` fi
 
 ```bash
 cd /opt/tn
-# 1. The release to run, here v2.6.9
-echo 'TN_NODE_TAG=v2.6.9' | sudo tee -a .env > /dev/null
+# 1. The release to run, here v2.6.10
+echo 'TN_NODE_TAG=v2.6.10' | sudo tee -a .env > /dev/null
 # 2. Pull it; if the tag has no image, stop here and fix the tag in .env
-sudo -u tn docker pull ghcr.io/trufnetwork/node:v2.6.9
+sudo -u tn docker pull ghcr.io/trufnetwork/node:v2.6.10
 # 3. Read the node image from TN_NODE_TAG instead of latest
 sudo sed -i 's|\(image: ghcr.io/trufnetwork/node:\).*|\1${TN_NODE_TAG:?set TN_NODE_TAG in /opt/tn/.env}|' docker-compose.yml
 # 4. Recreate the node containers; Postgres and the MCP server keep running
