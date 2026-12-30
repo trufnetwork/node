@@ -114,8 +114,12 @@ for spec in "${specs[@]}"; do
 	if [ "$got" = "$want" ] && [ -n "$address" ] && [[ $url == https://* ]]; then
 		host=${url#https://} host=${host%%/*}
 		[[ $host == *:* ]] || host+=:443
-		timeout 20 openssl s_client -connect "$address:${host##*:}" -servername "${host%:*}" 2>/dev/null </dev/null |
-			openssl x509 -noout -checkend 864000 >/dev/null 2>&1 || got=cert
+		if ! cert=$(timeout 20 openssl s_client -connect "$address:${host##*:}" -servername "${host%:*}" 2>/dev/null </dev/null |
+			openssl x509 2>/dev/null); then
+			got=nocert
+		elif ! openssl x509 -noout -checkend 864000 <<<"$cert" >/dev/null 2>&1; then
+			got=cert
+		fi
 	fi
 	if [ "$got" = "$want" ]; then
 		if [ "$alerted_at" -gt 0 ]; then
@@ -133,6 +137,7 @@ for spec in "${specs[@]}"; do
 			000) why="It does not answer." ;;
 			old) why="It answers with old data." ;;
 			cert) why="Its certificate ends within 10 days." ;;
+			nocert) why="Its certificate can't be read." ;;
 			esac
 			if send "${label} DOWN: ${fails} checks in a row failed since $(hhmm "$since") UTC. ${why}"; then
 				alerted_at=$now recovery=0

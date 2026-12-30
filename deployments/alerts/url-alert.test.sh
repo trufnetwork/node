@@ -4,7 +4,7 @@
 # (no file: it closes the connection without an answer), and records each
 # Telegram sendMessage text. The same server answers HTTPS on two more ports,
 # with a certificate for api.test that lasts 30 days and one that lasts 5. logger
-# is a fake too. Needs bash, python3, curl and openssl.
+# is a fake too, and openssl can be made to fail. Needs bash, python3, curl and openssl.
 #
 # Usage: ./url-alert.test.sh
 set -euo pipefail
@@ -68,7 +68,13 @@ cat >"$tmp/bin/logger" <<'EOF'
 for a; do :; done
 printf '%s\n' "$a" >>"$FAKE_DIR/journal"
 EOF
-chmod +x "$tmp/bin/logger"
+cat >"$tmp/bin/openssl" <<EOF
+#!/bin/sh
+# openssl is the real one, but it cannot connect while $tmp/no-tls exists.
+[ "\$1" = s_client ] && [ -e "$tmp/no-tls" ] && exit 1
+exec "$(command -v openssl)" "\$@"
+EOF
+chmod +x "$tmp/bin/logger" "$tmp/bin/openssl"
 
 t0=$(date -u -d '2026-12-27 09:00' +%s)
 fails=0 status=0 case_dir="" run_args=()
@@ -157,6 +163,10 @@ at 0 v1=401; sent "it answers for the name"
 at 2 v1=-; sent "it does not" "v1 DOWN: 1 checks in a row failed since 09:02 UTC. It does not answer."
 new_case "WATCH_URLS='v1:401@127.0.0.1=https://api.test:$tls5/v1'" WATCH_FAILS=1
 at 0 v1=401; sent "a certificate for 5 more days" "v1 DOWN: 1 checks in a row failed since 09:00 UTC. Its certificate ends within 10 days."
+new_case "WATCH_URLS='v1:401@127.0.0.1=https://api.test:$tls30/v1'" WATCH_FAILS=1
+touch "$tmp/no-tls"
+at 0 v1=401; sent "no connection for the certificate" "v1 DOWN: 1 checks in a row failed since 09:00 UTC. Its certificate can't be read."
+rm "$tmp/no-tls"
 new_case "WATCH_URLS='v1@127.0.0.1=https://other.test:$tls30/v1'" WATCH_FAILS=1
 at 0 v1=200; sent "a certificate for another name" "v1 DOWN: 1 checks in a row failed since 09:00 UTC. It does not answer."
 
