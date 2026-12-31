@@ -53,6 +53,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE_NAME }}
+          # Without this, a manual run on a version tag moves latest by itself.
+          flavor: latest=false
           tags: |
             type=raw,value=latest,enable=${{ env.TAG_LATEST }}
             type=sha
