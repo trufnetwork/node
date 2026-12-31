@@ -1,0 +1,14 @@
+[Unit]
+Description=Run tn-metadata-sync once a day (main indexer server)
+
+[Timer]
+# Main server. The standby runs two hours later so both never read trufscan's
+# database at the same time.
+OnCalendar=*-*-* 03:00:00 UTC
+AccuracySec=1min
+# A host that was off at the scheduled hour skips the run rather than starting
+# a large copy at boot. Start tn-metadata-sync.service by hand when wanted.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

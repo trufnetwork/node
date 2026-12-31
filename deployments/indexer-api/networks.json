@@ -12,7 +12,7 @@
         {"alias": "eth_truf", "address": "0x5e4d32d5072a2cf94e4a20cd715e1aa76cd52e43", "start_block": 24877753},
         {"alias": "eth_usdc", "address": "0x67f087bc88e36721919a4531b83c62c5022ca810", "start_block": 24942021}
       ],
-      "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health"]
+      "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health", "metadata"]
     },
     {
       "id": "testnet",
