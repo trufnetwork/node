@@ -26,7 +26,7 @@
         {"alias": "hoodi_tt", "address": "0x878d6aaeb6e746033f50b8dc268d54b4631554e7", "start_block": 1836138},
         {"alias": "hoodi_tt2", "address": "0x80d9b3b6941367917816d36748c88b303f7f1415", "start_block": 2016121}
       ],
-      "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health"]
+      "namespaces": ["chain", "markets", "bridge", "streams", "agents", "health", "tx"]
     }
   ]
 }
