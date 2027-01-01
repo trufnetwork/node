@@ -5,9 +5,14 @@
     #     output file /var/log/caddy/access.log
     # }
     servers {
+        # HTTP/1.1 only: one answer at a time on a connection, each within the
+        # write limit below.
+        protocols h1
         max_header_size 32KB
         timeouts {
             read_header 10s
+            # For a whole answer, as in the programs behind Caddy.
+            write 30s
         }
     }
 }
