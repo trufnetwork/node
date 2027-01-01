@@ -37,6 +37,8 @@ While an in-place binary upgrade is safe, taking a quick backup guarantees you c
 
 Upgrades normally leave data intact; the backup is an insurance policy.
 
+**Going back to v2.6.10 or older:** later releases write `max_read_size` into the `[db]` section of a new `config.toml`. Remove that line first if your file has it. An older release does not know the setting and does not start with it.
+
 ---
 
 ## 2. Stop Services
