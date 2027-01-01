@@ -109,6 +109,11 @@ A new program goes to the main server first and to the standby one working day l
 on both. A fix for a fault that both have goes to both the same day. Changes of `credentials.json`, a key, a compose
 file or `networks.json` go to both. Compare with `sha256sum kwil-indexer kwil-indexer-api`.
 
+A changed `Caddyfile` needs no new container. Keep a copy of the old one and write into the file that is there
+(`cat new > Caddyfile`), because the container does not see a file that replaces it. Then load it:
+`docker exec indexer-indexer-caddy-1 caddy reload --config /etc/caddy/Caddyfile`. If that fails, write the old text
+back, or Caddy does not start the next time.
+
 ## Copy the database again
 
 Needed when the standby was off for more than a few days, or when its log says that order events were lost. The nodes

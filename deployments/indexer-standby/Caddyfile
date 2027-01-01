@@ -3,9 +3,11 @@
 # /testnet/*, which only the main server has.
 {
     servers {
+        protocols h1
         max_header_size 32KB
         timeouts {
             read_header 10s
+            write 30s
         }
     }
 }
