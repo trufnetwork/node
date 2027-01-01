@@ -37,7 +37,7 @@ ephemeral container outside `serve`. It reads `TRUFSCAN_PG` from the root-only `
 from `NODE_RPC_ENDPOINT` in this server's `.env`. A timer runs it once a day, staggered so the two servers never
 read trufscan's database at the same time: the main server at `03:00 UTC`, this one at `05:00 UTC`.
 
-Install it on this server from the repository root, after `networks.json` offers `metadata`:
+Install it on this server from the repository root:
 
 ```bash
 sudo install -m 755 deployments/indexer/metadata-daily-sync.sh /usr/local/bin/tn-metadata-sync
@@ -47,8 +47,10 @@ sudo systemctl daemon-reload && sudo systemctl enable --now tn-metadata-sync.tim
 systemctl list-timers tn-metadata-sync.timer
 ```
 
-A run exits non-zero when `metadata-sync` fails twice in a row (after one retry) or when `curated-copy` fails, so
-an alert can watch `tn-metadata-sync.service`. The copy is skipped whenever the sync did not succeed.
+Each step is tried a second time when it fails. A run exits non-zero when `metadata-sync` or `curated-copy` fails
+twice, so an alert can watch `tn-metadata-sync.service`. The copy is skipped whenever the sync did not succeed. The
+first run by hand, stopping the job and taking `metadata` out again work as on the main server, see
+[Indexer metadata refresh](../infra/README.md#indexer-metadata-refresh).
 
 ## How visitors move
 

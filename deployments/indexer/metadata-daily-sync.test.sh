@@ -16,6 +16,7 @@ counter=$work/counter
 fail_on=$work/fail_on
 cleanups=$work/cleanups
 envdump=$work/envdump
+lockheld=$work/lockheld
 bin=$work/bin
 
 fail() { echo "FAIL: $1"; exit 1; }
@@ -35,6 +36,9 @@ if [ "${1:-}" = rm ]; then
 fi
 if [ -n "${ENVDUMP:-}" ]; then
 	printf '%s\n' "${TRUFSCAN_PG-}" >>"$ENVDUMP"
+fi
+if (: >&9) 2>/dev/null; then
+	echo "$*" >>"$LOCKHELD"
 fi
 n=0
 [ -f "$COUNTER" ] && n=$(cat "$COUNTER")
@@ -62,12 +66,13 @@ setup() {
 	: >"$calls"
 	: >"$cleanups"
 	: >"$envdump"
+	: >"$lockheld"
 	rm -f "$counter" "$fail_on"
 }
 
 run() {
 	PATH="$bin:$PATH" \
-		CALLS="$calls" COUNTER="$counter" FAIL_ON="$fail_on" CLEANUPS="$cleanups" ENVDUMP="$envdump" \
+		CALLS="$calls" COUNTER="$counter" FAIL_ON="$fail_on" CLEANUPS="$cleanups" ENVDUMP="$envdump" LOCKHELD="$lockheld" \
 		INDEXER_DIR="$work/indexer" \
 		TRUFSCAN_ENV_FILE="$work/trufscan-source.env" \
 		INDEXER_ENV_FILE="$work/indexer.env" \
@@ -106,7 +111,7 @@ assert_has "GOMEMLIMIT=1300MiB"
 assert_line "TRUFSCAN_PG"
 assert_line "INDEXER_PG_CONN"
 assert_not_has "--env-file"
-assert_has "curated-copy --refuse-empty"
+assert_line 'exec /app/kwil-indexer curated-copy --refuse-empty --source-pg "$TRUFSCAN_PG" --pg-conn "$INDEXER_PG_CONN"'
 assert_has "postgresql://postgres:postgres@indexer-postgres:5432/indexer?sslmode=disable"
 # The copy is the last docker run; it carries the indexer DSN in the environment,
 # not on host argv, and the leftover-container cleanup ran before the sync.
@@ -120,6 +125,9 @@ fi
 if ! grep -qF 'rm -f tn-metadata-sync tn-curated-copy' "$cleanups"; then
 	fail "it did not remove leftover containers before starting"
 fi
+# A container that outlives a timeout must not hold the lock, or ExecStopPost
+# leaves it running.
+[ ! -s "$lockheld" ] || fail "docker run inherited the lock: $(cat "$lockheld")"
 
 # Retry once: the first sync fails, the second and the copy succeed.
 setup
@@ -139,13 +147,33 @@ fi
 [ "$(count_calls)" -eq 2 ] || fail "sync-fails-twice expected 2 calls, got $(count_calls)"
 assert_not_has "curated-copy --refuse-empty"
 
-# The copy fails: non-zero.
+# The copy fails once: it runs again, and the sync does not.
 setup
 printf '2\n' >"$fail_on"
-if run >"$work/out" 2>"$work/err"; then
-	fail "it passed while the copy failed"
+if ! run >"$work/out" 2>"$work/err"; then
+	fail "copy retry exited non-zero: $(cat "$work/err")"
 fi
-[ "$(count_calls)" -eq 2 ] || fail "copy-fails expected 2 calls, got $(count_calls)"
+[ "$(count_calls)" -eq 3 ] || fail "copy retry expected 3 calls, got $(count_calls)"
+[ "$(grep -cF 'curated-copy --refuse-empty' "$calls")" -eq 2 ] || fail "copy retry did not run the copy twice"
+
+# The copy fails twice: non-zero.
+setup
+printf '2\n3\n' >"$fail_on"
+if run >"$work/out" 2>"$work/err"; then
+	fail "it passed while the copy failed twice"
+fi
+[ "$(count_calls)" -eq 3 ] || fail "copy-fails-twice expected 3 calls, got $(count_calls)"
+
+# Another run holds the lock: non-zero, and that run's containers stay.
+setup
+exec 8>"$work/lock"
+flock -n 8 || fail "the test could not take the lock"
+if run >"$work/out" 2>"$work/err"; then
+	fail "it passed while another run held the lock"
+fi
+exec 8>&-
+[ "$(count_calls)" -eq 0 ] || fail "docker ran while another run held the lock"
+[ ! -s "$cleanups" ] || fail "it removed the containers of the run that held the lock"
 
 # A missing source env file stops before docker runs.
 setup
@@ -217,5 +245,16 @@ fi
 if ! grep -qxF -- "$dollar" "$envdump"; then
 	fail "the dollar sign in the password was expanded or the CRLF was not stripped"
 fi
+
+# The unit removes containers only when the script's own lock is free.
+lock=$(sed -n 's/^LOCK_FILE=${LOCK_FILE:-\(.*\)}$/\1/p' "$SCRIPT")
+[ -n "$lock" ] || fail "the script names no default lock"
+grep -qF "ExecStopPost=-/usr/bin/flock -n $lock /usr/bin/docker rm -f tn-metadata-sync tn-curated-copy" tn-metadata-sync.service ||
+	fail "ExecStopPost does not check the script's lock"
+
+# systemd older than 228, as on the main server, refuses a time zone here.
+for timer in tn-metadata-sync.timer ../indexer-standby/tn-metadata-sync.timer; do
+	grep -qxE 'OnCalendar=\*-\*-\* [0-9]{2}:[0-9]{2}:[0-9]{2}' "$timer" || fail "$timer has a time the main server refuses"
+done
 
 echo "ok"
