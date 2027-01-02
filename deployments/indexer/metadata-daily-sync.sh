@@ -3,10 +3,11 @@
 #
 # It runs `kwil-indexer metadata-sync` and then `kwil-indexer curated-copy
 # --refuse-empty`, each in its own memory-capped, ephemeral container, so an
-# out-of-memory sync or copy can never take `indexer-api` down. The sync is
-# retried once (it stops when the chain changes between its two reads), and the
-# copy runs only after a sync that worked. Either step failing exits non-zero so
-# the systemd unit goes red and an alert can hook onto it.
+# out-of-memory sync or copy can never take `indexer-api` down. Each step is
+# retried once: the sync stops when the chain changes between its two reads, and
+# without the copy the day's new streams stay listed without names. The copy runs
+# only after a sync that worked. A step that fails twice exits non-zero so the
+# systemd unit goes red and an alert can hook onto it.
 #
 # A timer runs this once a day on each indexer server, at staggered hours, so
 # the two never read trufscan's database at the same time. See
@@ -110,6 +111,10 @@ fi
 # touches one that is still working.
 docker rm -f tn-metadata-sync tn-curated-copy >/dev/null 2>&1 || true
 
+# The containers and the sleep below are started with the lock closed (`9>&-`).
+# After a timeout they can outlive this script, and a lock they still held would
+# stop ExecStopPost in tn-metadata-sync.service from removing the container.
+
 # The image's entrypoint runs `kwil-indexer run`, so name the binary directly.
 sync_once() {
 	docker run --rm \
@@ -123,23 +128,14 @@ sync_once() {
 		"$INDEXER_IMAGE" \
 		metadata-sync \
 		--rpc-endpoint "$NODE_RPC_ENDPOINT" \
-		--pg-conn "$INDEXER_PG_CONN"
+		--pg-conn "$INDEXER_PG_CONN" 9>&-
 }
 
-if ! sync_once; then
-	echo "metadata-sync failed on attempt 1; retrying in ${RETRY_DELAY}s" >&2
-	sleep "$RETRY_DELAY"
-	if ! sync_once; then
-		echo "metadata-sync failed twice; not running curated-copy" >&2
-		exit 1
-	fi
-fi
-
-# The copy runs only after a good sync. Both DSNs reach the container through
-# its environment (`-e` with no value), never through argv and never re-parsed
-# by a shell, so a DSN with `&` or quotes arrives byte-for-byte intact.
-export TRUFSCAN_PG INDEXER_PG_CONN
-if ! docker run --rm \
+# Both DSNs reach the container through its environment (`-e` with no value), not
+# through the arguments of `docker run`, and no shell parses them again, so a DSN
+# with `&` or quotes arrives byte-for-byte intact.
+copy_once() {
+	docker run --rm \
 		--name tn-curated-copy \
 		--network "$DOCKER_NETWORK" \
 		--memory=1536m \
@@ -150,7 +146,26 @@ if ! docker run --rm \
 		-v "${INDEXER_BINARY}:/app/kwil-indexer:ro" \
 		--entrypoint /bin/sh \
 		"$INDEXER_IMAGE" \
-		-c 'exec /app/kwil-indexer curated-copy --refuse-empty --source-pg "$TRUFSCAN_PG" --pg-conn "$INDEXER_PG_CONN"'; then
-	echo "curated-copy failed" >&2
+		-c 'exec /app/kwil-indexer curated-copy --refuse-empty --source-pg "$TRUFSCAN_PG" --pg-conn "$INDEXER_PG_CONN"' 9>&-
+}
+
+# Runs a step, and once more after RETRY_DELAY when it fails.
+with_retry() {
+	local name=$1 step=$2
+	"$step" && return
+	echo "$name failed on attempt 1; retrying in ${RETRY_DELAY}s" >&2
+	sleep "$RETRY_DELAY" 9>&-
+	"$step"
+}
+
+if ! with_retry metadata-sync sync_once; then
+	echo "metadata-sync failed twice; not running curated-copy" >&2
+	exit 1
+fi
+
+# For the value-less `-e` in copy_once. The sync has no use for trufscan's address.
+export TRUFSCAN_PG INDEXER_PG_CONN
+if ! with_retry curated-copy copy_once; then
+	echo "curated-copy failed twice" >&2
 	exit 1
 fi

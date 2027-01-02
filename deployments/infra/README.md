@@ -296,8 +296,9 @@ still hold the old private key.
 
 ## Indexer metadata refresh
 
-Offering `metadata` (a namespace in `networks.json`) only makes the search routes answer; the tables behind them are
-kept current by a separate daily job, not by `serve`. `tn-metadata-sync` runs `kwil-indexer metadata-sync` and then
+Offering `metadata` (a namespace in `networks.json`) opens the `/metadata` routes, turns on `include=metadata` on the
+other routes, and makes `/markets/trending` leave out hidden streams. The tables behind them are kept current by a
+separate daily job, not by `serve`. `tn-metadata-sync` runs `kwil-indexer metadata-sync` and then
 `kwil-indexer curated-copy --refuse-empty`, each in its own memory-capped, ephemeral container, so a sync or copy
 that runs out of memory cannot stop the API. It reads trufscan's database from `TRUFSCAN_PG` in the root-only
 `/home/ec2-user/indexer/trufscan-source.env` and dials the node from `NODE_RPC_ENDPOINT` in the server's `.env`,
@@ -306,8 +307,7 @@ never the public gateway.
 The files live in `deployments/indexer/` (`metadata-daily-sync.sh`, `tn-metadata-sync.service`, and the main
 `tn-metadata-sync.timer`) and `deployments/indexer-standby/` (the standby timer). A timer on each indexer server
 runs it once a day at staggered hours: main at `03:00 UTC`, standby at `05:00 UTC`, so both never read trufscan's
-database at once. Apply `networks.json` and install the timer on both servers together. On the main server, from the
-repository root:
+database at once. On the main server, from the repository root:
 
 ```bash
 sudo install -m 755 deployments/indexer/metadata-daily-sync.sh /usr/local/bin/tn-metadata-sync
@@ -317,10 +317,29 @@ sudo systemctl daemon-reload && sudo systemctl enable --now tn-metadata-sync.tim
 ```
 
 On the standby, use `deployments/indexer-standby/tn-metadata-sync.timer` instead of the main timer; the script and
-service are the same. A run exits non-zero when `metadata-sync` fails twice (after one retry) or when `curated-copy`
-fails, and the copy runs only after a sync that worked, so an alert can watch `tn-metadata-sync.service`. To stop
-the job, `sudo systemctl disable --now tn-metadata-sync.timer` on each server and revert the `metadata` token in
-`networks.json`.
+service are the same. Then start the job once by hand, first on the standby and, when that run has ended, on the main
+server. Check that both worked before you apply a `networks.json` that offers `metadata`. A run takes about 20 minutes:
+
+```bash
+sudo systemctl start --no-block tn-metadata-sync.service
+systemctl status tn-metadata-sync.service
+sudo journalctl -u tn-metadata-sync.service -n 50
+```
+
+Each step is tried a second time when it fails. A run exits non-zero when `metadata-sync` or `curated-copy` fails
+twice, and the copy runs only after a sync that worked, so an alert can watch `tn-metadata-sync.service`. After a
+failed copy, start the job again the same day: until a copy works, new streams are listed without names, also the ones
+trufscan hides.
+
+To stop the job, on each server. The second command also ends a run that has already started:
+
+```bash
+sudo systemctl disable --now tn-metadata-sync.timer
+sudo systemctl stop tn-metadata-sync.service
+```
+
+To take `metadata` out again, run `api_config.py apply` on both servers with the `networks.json` from before. `serve`
+reads the file only when it starts, and `apply` restarts it.
 
 ## AWS Profile
 
