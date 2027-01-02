@@ -1,0 +1,16 @@
+[Unit]
+Description=Daily metadata-sync and curated-copy for the mainnet indexer API
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tn-metadata-sync
+# metadata-sync (11-14 min) and curated-copy (5-8 min), each twice with its retry
+# and a wait of 3 minutes, take up to 50 minutes. A wedged job still fails the unit.
+TimeoutStartSec=60min
+# A timeout kills this script but not the named container inside dockerd; free
+# its memory at once instead of leaving up to 1.5 GB pinned until the next run.
+# This also runs when the script stopped because another run holds the lock. That
+# run's container has to stay, so remove containers only when the lock is free.
+ExecStopPost=-/usr/bin/flock -n /run/tn-metadata-sync.lock /usr/bin/docker rm -f tn-metadata-sync tn-curated-copy

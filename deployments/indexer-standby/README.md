@@ -29,6 +29,29 @@ Caddy container on the main server orders a new certificate. The standby takes t
 
 `api-compose.yaml` also names the Docker network of testnet. An empty one is enough: `docker network create testnet-network`.
 
+## Daily metadata refresh
+
+Both indexer servers keep the mainnet stream metadata current with `tn-metadata-sync`, which runs
+`kwil-indexer metadata-sync` and then `kwil-indexer curated-copy --refuse-empty`, each in its own memory-capped,
+ephemeral container outside `serve`. It reads `TRUFSCAN_PG` from the root-only `trufscan-source.env` and the node
+from `NODE_RPC_ENDPOINT` in this server's `.env`. A timer runs it once a day, staggered so the two servers never
+read trufscan's database at the same time: the main server at `03:00 UTC`, this one at `05:00 UTC`.
+
+Install it on this server from the repository root:
+
+```bash
+sudo install -m 755 deployments/indexer/metadata-daily-sync.sh /usr/local/bin/tn-metadata-sync
+sudo install -m 644 deployments/indexer/tn-metadata-sync.service /etc/systemd/system/
+sudo install -m 644 deployments/indexer-standby/tn-metadata-sync.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now tn-metadata-sync.timer
+systemctl list-timers tn-metadata-sync.timer
+```
+
+Each step is tried a second time when it fails. A run exits non-zero when `metadata-sync` or `curated-copy` fails
+twice, so an alert can watch `tn-metadata-sync.service`. The copy is skipped whenever the sync did not succeed. The
+first run by hand, stopping the job and taking `metadata` out again work as on the main server, see
+[Indexer metadata refresh](../infra/README.md#indexer-metadata-refresh).
+
 ## How visitors move
 
 `mainnet-indexer.infra.truf.network` leads to the main server while its health check passes, and to the standby while

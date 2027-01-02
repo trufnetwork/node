@@ -12,6 +12,7 @@ import (
 )
 
 const apiConfigDir = "../../indexer-api"
+const apiStandbyDir = "../../indexer-standby"
 
 // Same rule as PLACEHOLDER in api_config.py and API_SECRET_NAME_RE in
 // scripts/ssm-secrets.sh.
@@ -33,6 +34,14 @@ func TestAPIConfigHoldsNoSecret(t *testing.T) {
 	}
 	require.Contains(t, docs, "networks.json")
 	require.Contains(t, docs, "credentials.json")
+
+	// The standby runs only mainnet, from its own networks.json. It carries no
+	// credentials, so check it for secrets the same way as the main file.
+	standbyNetworks, err := os.ReadFile(filepath.Join(apiStandbyDir, "networks.json"))
+	require.NoError(t, err)
+	var standbyDoc interface{}
+	require.NoError(t, json.Unmarshal(standbyNetworks, &standbyDoc), "indexer-standby/networks.json")
+	docs["indexer-standby/networks.json"] = standbyDoc
 
 	secretField := regexp.MustCompile(`(_database|^l1_rpc|^private_key)$`)
 	for name, doc := range docs {
@@ -64,10 +73,29 @@ func TestAPIConfigHoldsNoSecret(t *testing.T) {
 
 // serve refuses to start, for every network, when a record repeats an id
 // or offers a namespace outside its eight or offers one twice. Catch that
-// here rather than on the host.
+// here rather than on the host. The standby's file is checked the same way, and
+// both files are held to the two keys that must stay absent (metadata_writes,
+// and the serve-only curated_source_database).
 func TestAPINetworksOfferKnownNamespaces(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(apiConfigDir, "networks.json"))
+	known := map[string]bool{"agents": true, "bridge": true, "chain": true, "health": true,
+		"markets": true, "metadata": true, "streams": true, "tx": true}
+	for _, path := range []string{
+		filepath.Join(apiConfigDir, "networks.json"),
+		filepath.Join(apiStandbyDir, "networks.json"),
+	} {
+		checkNetworksFile(t, path, known)
+	}
+}
+
+func checkNetworksFile(t *testing.T, path string, known map[string]bool) {
+	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
+
+	// metadata_writes would make curated-copy refuse after the first signed edit;
+	// curated_source_database is read only by serve and belongs in SSM, not here.
+	require.NotContains(t, string(raw), `"metadata_writes"`, "%s must not offer metadata_writes", path)
+	require.NotContains(t, string(raw), `"curated_source_database"`, "%s must not name curated_source_database", path)
+
 	var doc struct {
 		Networks []struct {
 			ID         string    `json:"id"`
@@ -76,17 +104,15 @@ func TestAPINetworksOfferKnownNamespaces(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	require.NotEmpty(t, doc.Networks)
-	known := map[string]bool{"agents": true, "bridge": true, "chain": true, "health": true,
-		"markets": true, "metadata": true, "streams": true, "tx": true}
 	ids := map[string]bool{}
 	for _, n := range doc.Networks {
-		require.False(t, ids[n.ID], "network %q is listed twice", n.ID)
+		require.False(t, ids[n.ID], "%s: network %q is listed twice", path, n.ID)
 		ids[n.ID] = true
-		require.NotNil(t, n.Namespaces, "network %q: namespaces is required", n.ID)
+		require.NotNil(t, n.Namespaces, "%s: network %q: namespaces is required", path, n.ID)
 		seen := map[string]bool{}
 		for _, ns := range *n.Namespaces {
-			require.True(t, known[ns], "network %q: %q is not a namespace serve knows", n.ID, ns)
-			require.False(t, seen[ns], "network %q: %q is listed twice", n.ID, ns)
+			require.True(t, known[ns], "%s: network %q: %q is not a namespace serve knows", path, n.ID, ns)
+			require.False(t, seen[ns], "%s: network %q: %q is listed twice", path, n.ID, ns)
 			seen[ns] = true
 		}
 	}
